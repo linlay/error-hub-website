@@ -1,0 +1,143 @@
+/* Transit Hub glass palette. Materials and appearance are independent. */
+:root {
+  color-scheme: light;
+  --color-bg: #f5f7f9;
+  --background: url("./assets/background-light.svg") center / cover no-repeat fixed;
+  --color-surface: rgba(255,255,255,.62);
+  --color-surface-raised: rgba(255,255,255,.94);
+  --color-table: #fbfcfe;
+  --color-text: #1d2637;
+  --color-text-muted: #5c687c;
+  --color-text-soft: #4f5f76;
+  --color-border: rgba(255,255,255,.76);
+  --color-border-soft: rgba(63,84,123,.1);
+  --color-border-control: rgba(82,107,148,.22);
+  --color-primary: #007aff;
+  --color-primary-strong: #005dc5;
+  --color-primary-soft: rgba(0,122,255,.10);
+  --color-primary-hover: rgba(0,122,255,.17);
+  --color-neutral-soft: rgba(111,130,159,.12);
+  --color-success: #187443;
+  --color-danger: #b42318;
+  --color-warning: #935209;
+  --glass-highlight: rgba(255,255,255,.86);
+  --glass-blur: blur(20px) saturate(115%);
+  --glass-field: rgba(255,255,255,.55);
+  --glass-hover: rgba(255,255,255,.80);
+  --brand: linear-gradient(160deg,#379eff,#006ae6);
+  --shadow-panel: inset 0 1px 0 var(--glass-highlight), 0 8px 32px rgba(39,63,108,.06), 0 1px 3px rgba(39,63,108,.04);
+  --shadow-menu: inset 0 1px 0 var(--glass-highlight), 0 16px 44px rgba(39,63,108,.16);
+  --shadow-dialog: inset 0 1px 0 var(--glass-highlight), 0 32px 96px rgba(24,43,78,.22);
+  --overlay: rgba(37,50,77,.24);
+  --sidebar-bg: rgba(248,251,255,.50);
+  --topbar-bg: rgba(250,252,255,.64);
+  --scrollbar-thumb: rgba(79,95,118,.4);
+  --panel-radius: 12px;
+  --header-rule: 1px solid var(--color-border-soft);
+  --nav-texture: none;
+  --number-font: inherit;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #14191e;
+  --background: url("./assets/background-dark.svg") center / cover no-repeat fixed;
+  --color-surface: rgba(35,41,47,.62);
+  --color-surface-raised: rgba(33,40,47,.97);
+  --color-table: #20272f;
+  --color-text: #edf3ff;
+  --color-text-muted: #a5b4cb;
+  --color-text-soft: #b8c7dc;
+  --color-border: rgba(188,213,255,.14);
+  --color-border-soft: rgba(188,213,255,.10);
+  --color-border-control: rgba(188,213,255,.22);
+  --color-primary: #63adff;
+  --color-primary-strong: #91c6ff;
+  --color-primary-soft: rgba(73,156,255,.17);
+  --color-primary-hover: rgba(73,156,255,.27);
+  --color-neutral-soft: rgba(150,175,210,.13);
+  --color-success: #75dfa6;
+  --color-danger: #ff9b93;
+  --color-warning: #ffc16e;
+  --glass-highlight: rgba(223,236,255,.10);
+  --glass-field: rgba(14,24,39,.38);
+  --glass-hover: rgba(129,165,215,.16);
+  --brand: linear-gradient(160deg,#278cf1,#0864cf);
+  --shadow-panel: inset 0 1px 0 var(--glass-highlight), 0 8px 32px rgba(0,0,0,.14);
+  --shadow-menu: inset 0 1px 0 var(--glass-highlight), 0 16px 44px rgba(0,0,0,.36);
+  --shadow-dialog: inset 0 1px 0 var(--glass-highlight), 0 32px 96px rgba(0,0,0,.46);
+  --overlay: rgba(3,8,18,.5);
+  --sidebar-bg: rgba(22,32,49,.58);
+  --topbar-bg: rgba(24,35,52,.70);
+  --scrollbar-thumb: rgba(184,199,220,.44);
+}
+
+/* Opaque materials share the same states, derived from the local ink and paper. */
+:root[data-background]:where(:not([data-background="glass"])) {
+  --background: none;
+  --glass-blur: none;
+  --glass-highlight: transparent;
+  --glass-field: color-mix(in srgb, var(--color-table) 85%, var(--color-bg));
+  --glass-hover: var(--color-neutral-soft);
+  --color-surface: var(--color-table);
+  --color-surface-raised: var(--color-table);
+  --color-text-soft: color-mix(in srgb, var(--color-text) 85%, var(--color-table));
+  --color-text-muted: color-mix(in srgb, var(--color-text) 70%, var(--color-table));
+  --color-border: color-mix(in srgb, var(--color-primary) 20%, var(--color-table));
+  --color-border-soft: color-mix(in srgb, var(--color-primary) 14%, var(--color-table));
+  --color-border-control: color-mix(in srgb, var(--color-primary) 40%, var(--color-table));
+  --color-neutral-soft: color-mix(in srgb, var(--color-text) 7%, transparent);
+  --color-primary-strong: var(--color-primary);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 11%, transparent);
+  --color-primary-hover: color-mix(in srgb, var(--color-primary) 17%, transparent);
+  --sidebar-bg: var(--color-bg);
+  --topbar-bg: var(--color-table);
+  --brand: var(--color-text);
+  --panel-radius: 8px;
+  --shadow-panel: none;
+}
+:root[data-background="neutral"] {
+  --color-bg: light-dark(#f6f6f6,#151515);
+  --color-table: light-dark(white,#202020);
+  --color-text: light-dark(#181818,#f4f4f4);
+  --color-primary: var(--color-text);
+  --current-rule: light-dark(#cf3621,#ff7660);
+  --header-rule: 2px solid var(--color-text);
+  --number-font: ui-monospace, Menlo, monospace;
+  --sidebar-bg: var(--color-table);
+}
+:root[data-background="paper"] {
+  --color-bg: light-dark(#efe6d5,#24211e);
+  --color-table: light-dark(#fcf8ee,#312d28);
+  --color-text: light-dark(#382f25,#f6eddb);
+  --color-primary: light-dark(#874722,#ffbd87);
+  --nav-texture: url("./assets/paper.svg");
+  --background: var(--nav-texture) repeat fixed;
+  --brand: light-dark(#93512e,#ffc191);
+}
+:root[data-background="blueprint"] {
+  --color-bg: light-dark(#e2effb,#0c1936);
+  --color-table: light-dark(#f6fbff,#12284c);
+  --color-text: light-dark(#102f58,#e1efff);
+  --color-primary: light-dark(#0759a1,#79caff);
+  --grid: color-mix(in srgb,var(--color-primary) 9%,transparent);
+  --background: linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(var(--grid) 1px,transparent 1px) 0 0 / 16px 16px;
+  --header-rule: 1px solid var(--color-primary);
+  --brand: var(--color-primary);
+}
+:root[data-theme="dark"]:not([data-background="glass"]) .brand-mark {color: var(--color-bg)}
+
+* {
+  box-sizing: border-box;
+  --visible-thumb: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--visible-thumb) transparent;
+}
+[data-scroll-active] { --visible-thumb: var(--scrollbar-thumb); }
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--visible-thumb); border-radius: 999px; }
+  ::-webkit-scrollbar-button { display: none; }
+}
