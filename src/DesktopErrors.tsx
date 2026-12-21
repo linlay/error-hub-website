@@ -43,10 +43,6 @@ import type {
   Change,
 } from "./types";
 
-const brands: Record<string, string> = {
-  zenmind: "ZenMind",
-  cutej: "CuteJ",
-};
 const systems: Record<string, string> = {
   darwin: "macOS",
   win32: "Windows",
@@ -86,7 +82,7 @@ const modules = [
   "unknown",
 ];
 const choices = [
-  ["brand", "All brands", brands],
+  ["brand", "All brands", {}],
   [
     "module",
     "All modules",
@@ -241,6 +237,7 @@ function IssueFilters({
   input,
   filter,
   service,
+  brand,
   accountSearch,
   invalidVersion,
   invalidId,
@@ -250,6 +247,7 @@ function IssueFilters({
   input: DesktopErrorFilters;
   filter: (value: DesktopErrorFilters) => void;
   service: boolean;
+  brand: string;
   accountSearch?: React.ReactNode;
   invalidVersion: boolean;
   invalidId: boolean;
@@ -261,7 +259,8 @@ function IssueFilters({
   const count = Object.values(input).filter(Boolean).length;
   const controls = choices
     .filter(([key]) => !service || (key !== "brand" && key !== "authMode"))
-    .map(([field, label, values]) => {
+    .map(([field, label, options]) => {
+      const values = field === "brand" ? { [brand]: brand } : options;
       const value = input[field] ?? "";
       const onChange = (v: string) => filter({ ...input, [field]: v });
       const freeText = service && field === "module";
@@ -473,6 +472,13 @@ function EventDetails({
       {event.frames.length ? (
         <ol>
           {event.frames.map((frame, i) => {
+            const go =
+              event.process === "service" &&
+              event.module === "agent-platform" &&
+              (event.errorType === "GoPanic" ||
+                event.errorType === "GoError") &&
+              frame.file.endsWith(".go");
+            const mobile = event.process === "react-native";
             const mapped =
               typeof frame.sourceFile === "string" &&
               frame.sourceFile &&
@@ -489,13 +495,18 @@ function EventDetails({
                 )}
                 <code className={mapped ? "muted-cell" : ""}>
                   {t(
-                    event.brand === "service"
-                      ? "File"
-                      : mapped
-                        ? "Bundle"
-                        : "Unmapped",
+                    go
+                      ? "Source location"
+                      : mobile
+                        ? "Bytecode offset"
+                        : event.authMode === "service"
+                          ? "File"
+                          : mapped
+                            ? "Bundle"
+                            : "Unmapped",
                   )}{" "}
-                  · {frame.file}:{frame.line}:{frame.column}
+                  · {frame.file}:{mobile ? frame.column - 1 : frame.line}
+                  {!go && !mobile && ":" + frame.column}
                 </code>
               </li>
             );
@@ -667,6 +678,7 @@ export function DesktopErrors({
           input={input}
           filter={filter}
           service={service}
+          brand={project.brand}
           accountSearch={
             !readOnly &&
             !service && (
@@ -744,7 +756,7 @@ export function DesktopErrors({
                         <td>
                           {row.version} · {t(hosts[row.host])}
                           <div className="muted-cell">
-                            {service ? "" : brands[row.brand] + " · "}
+                            {service ? "" : row.brand + " · "}
                             {systems[row.os] || row.os}
                           </div>
                         </td>
@@ -839,7 +851,7 @@ export function DesktopErrors({
           {issue && detail.data && (
             <>
               <h3>
-                {service ? t("Service") : brands[issue.brand]} · {issue.module}{" "}
+                {service ? t("Service") : issue.brand} · {issue.module}{" "}
                 · {issue.code}
               </h3>
               <div className="muted-cell">

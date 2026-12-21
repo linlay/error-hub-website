@@ -79,6 +79,7 @@ export type DesktopErrorEvent = DesktopFailure & {
 export type Project = {
   id: string;
   name: string;
+  brand: string;
   environment: string;
   kind: "client" | "service";
   enabled: boolean;

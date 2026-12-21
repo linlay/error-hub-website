@@ -54,7 +54,7 @@ const messages: Record<string, string> = {
   "Error events": "异常次数",
   "Event ID": "事件编号",
   "Build ID": "构建编号",
-  "Name and environment already in use.": "项目名称和环境组合重复。",
+  "Brand, name and environment already in use.": "品牌、项目名称和环境组合重复。",
   "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events.":
     "匿名上报使用下方示例。关联账号时，使用专用 Bearer 凭证，并在请求体中设置 requireAuth 为 true。",
   "Anonymous / SSO": "匿名 / SSO",
@@ -120,6 +120,9 @@ const messages: Record<string, string> = {
   History: "处理记录",
   Instances: "实例数",
   File: "文件",
+  "Bytecode offset": "字节码偏移",
+  "Send anonymous events without cookies or credentials.":
+    "匿名投递，请勿携带 Cookie 或登录凭据。",
   Unmapped: "未还原",
   Message: "错误摘要",
   Issues: "异常问题",

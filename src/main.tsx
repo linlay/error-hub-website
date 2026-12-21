@@ -274,13 +274,13 @@ function Console({
             <div className="switcher">
               <select
                 aria-label={t("Selected project")}
-                title={project.name + " · " + project.environment}
+                title={[project.brand, project.name, project.environment].filter(Boolean).join(" · ")}
                 value={project.id}
                 onChange={(e) => select(e.target.value)}
               >
                 {data.map((p) => (
                   <option value={p.id} key={p.id}>
-                    {p.name} · {p.environment}
+                    {p.brand && p.brand + " · "}{p.name} · {p.environment}
                   </option>
                 ))}
               </select>

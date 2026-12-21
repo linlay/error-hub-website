@@ -116,6 +116,7 @@ try {
   await button("新建项目").click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("[name=name]").fill("Desktop");
+  await dialog.locator("[name=brand]").fill("zenmind");
 
   await button("创建项目").click();
   await dialog.getByText("上报地址", { exact: true }).waitFor();
@@ -263,7 +264,7 @@ try {
         module,
         action,
         errorType,
-        brand: i < 10 ? "zenmind" : "cutej",
+        process: i < 10 ? "main" : "renderer",
         eventId: (100 + i * 10 + j).toString(16).padStart(32, "0"),
         deviceId: ((i + j) % 4).toString(16).padStart(32, "0"),
         occurredAt: Date.now() - (i + 1) * 3900000 - j * 86400000,
@@ -340,7 +341,7 @@ try {
   await button("更多筛选").click();
   await page.getByLabel("全部品牌").selectOption("zenmind");
   await button("更多筛选").click();
-  await button("移除筛选 · 品牌 · ZenMind").click();
+  await button("移除筛选 · 品牌 · zenmind").click();
   await page.locator("tbody tr").nth(19).waitFor();
   await button("账号设置").click();
   await capture("preferences");
