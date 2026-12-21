@@ -21,10 +21,8 @@ data/
 /error-maps/
 /release-maps/
 
-# Go and Vite build output
+# Build output
 /bin/
-/error-hub-server/error-hub
-/error-hub-server/error-hub.exe
 node_modules/
 dist/
 *.tsbuildinfo

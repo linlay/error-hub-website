@@ -16,7 +16,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 });
 const keyFile = path.join(data, "synthetic-public.pem");
 await writeFile(keyFile, publicKey.export({ type: "spki", format: "pem" }));
-const exe = fileURLToPath(new URL("../../bin/error-hub", import.meta.url));
+const exe = fileURLToPath(new URL("../../error-hub-server/bin/error-hub", import.meta.url));
 const server = spawn(exe, [], {
   env: {
     ...process.env,
