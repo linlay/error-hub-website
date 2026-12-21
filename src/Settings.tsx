@@ -542,15 +542,7 @@ export function Members({
             </label>
             <label>
               {t("Password")}
-              <input
-                required
-                autoComplete="new-password"
-                name="password"
-                minLength={12}
-                maxLength={72}
-                type="password"
-              />
-              <small>{t("Use at least 12 characters.")}</small>
+              <NewPasswordInput name="password" />
             </label>
             {error && <div role="alert">{t(error)}</div>}
             <button disabled={busy} className="primary">
@@ -563,6 +555,32 @@ export function Members({
     </section>
   );
 }
+function NewPasswordInput({ name }: { name: "password" | "new" }) {
+  const { t } = useI18n();
+  const hint = t("Use at least 8 characters and no more than 72 bytes.");
+  return (
+    <>
+      <input
+        name={name}
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={8}
+        maxLength={72}
+        onInput={({ currentTarget: input }) => {
+          const value = input.value;
+          input.setCustomValidity(
+            [...value].length < 8 || new TextEncoder().encode(value).length > 72
+              ? hint
+              : "",
+          );
+        }}
+      />
+      <small>{hint}</small>
+    </>
+  );
+}
+
 export function Password({
   close,
   changed,
@@ -597,18 +615,9 @@ export function Password({
         </label>
         <label>
           {t("New password")}
-          <input
-            type="password"
-            name="new"
-            required
-            minLength={12}
-            autoComplete="new-password"
-            maxLength={72}
-          />
+          <NewPasswordInput name="new" />
         </label>
-        <small>
-          {t("Use 12–72 bytes. Changing your password signs out all sessions.")}
-        </small>
+        <small>{t("Changing your password signs out all sessions.")}</small>
         {error && (
           <div role="alert">
             {t("Username or password does not meet requirements.")}

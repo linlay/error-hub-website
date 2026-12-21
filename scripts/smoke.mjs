@@ -385,7 +385,11 @@ try {
   await button("添加只读成员").click();
   await dialog.locator("[name=project]").selectOption(p.id);
   await dialog.locator("[name=username]").fill("reader");
-  await dialog.locator("[name=password]").fill(secret);
+  const readerSecret = randomBytes(4).toString("hex");
+  const readerPassword = dialog.locator("[name=password]");
+  await readerPassword.fill("一二三四五六😀");
+  assert.equal(await readerPassword.evaluate((el) => el.checkValidity()), false);
+  await readerPassword.fill(readerSecret);
   await button("添加只读成员").last().click();
   await button("撤销访问").waitFor();
   await capture("members");
@@ -395,7 +399,7 @@ try {
   await button("撤销访问").waitFor();
   await button("账号设置").click();
   await button("退出登录").click();
-  await login("reader", secret);
+  await login("reader", readerSecret);
   await button("查看详情").first().waitFor();
   assert.equal(await button("项目管理").count(), 0);
   await button("查看详情").first().click();
@@ -406,11 +410,18 @@ try {
   assert.equal(await button("已解决").count(), 0);
   await button("关闭").click();
   await button("账号设置").click();
+  await button("修改密码").click();
+  await dialog.locator("[name=old]").fill(readerSecret);
+  const nextSecret = "八" + readerSecret.slice(1);
+  await dialog.locator("[name=new]").fill(nextSecret);
+  await button("保存").click();
+  await login("reader", nextSecret);
+  await button("账号设置").click();
   await button("退出登录").click();
   await button("登录").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS · Embedded UI + real API: login, projects, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, token, read-only access, logout",
+    "PASS · Embedded UI + real API: login, projects, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, token, read-only access, password change, logout",
   );
 } catch (error) {
   if (page)

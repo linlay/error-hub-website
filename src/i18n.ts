@@ -148,8 +148,7 @@ const messages: Record<string, string> = {
   "Change password": "修改密码",
   "Current password": "当前密码",
   "New password": "新密码",
-  "Use 12–72 bytes. Changing your password signs out all sessions.":
-    "使用 12 至 72 字节的密码。修改后所有会话都会退出。",
+  "Changing your password signs out all sessions.": "修改密码后所有会话都会退出。",
   Save: "保存",
   "Add reader": "添加只读成员",
   Revoke: "撤销访问",
@@ -171,7 +170,8 @@ const messages: Record<string, string> = {
   "No data available": "暂无数据",
   "Pause collection for this project?": "暂停该项目的异常接收？",
   "Sign in again with your new password.": "请使用新密码重新登录。",
-  "Use at least 12 characters.": "至少 12 个字符。",
+  "Use at least 8 characters and no more than 72 bytes.":
+    "至少 8 个字符，最多 72 字节。",
   "Last 7 days": "近 7 天",
   "Last 30 days": "近 30 天",
   "Last 180 days": "近 180 天",
