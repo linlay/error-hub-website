@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import type {
   DesktopErrorEvent,
+  ReportAccount,
   DesktopErrorFilters,
   DesktopErrorPage,
   DesktopErrorStatus,
@@ -46,7 +47,19 @@ const brands: Record<string, string> = {
   zenmind: "ZenMind",
   cutej: "CuteJ",
 };
-const platforms: Record<string, string> = { darwin: "macOS", win32: "Windows" };
+const systems: Record<string, string> = {
+  darwin: "macOS",
+  win32: "Windows",
+  linux: "Linux",
+  ios: "iOS",
+  android: "Android",
+};
+const hosts: Record<string, string> = {
+  desktop: "Desktop",
+  browser: "Browser",
+  mobile: "Mobile",
+  server: "Server",
+};
 const severities = { warning: "Warning", error: "Error", fatal: "Fatal" };
 const statuses = {
   open: "Open issue",
@@ -79,7 +92,13 @@ const choices = [
     "All modules",
     Object.fromEntries(modules.map((name) => [name, name])),
   ],
-  ["platform", "All systems", platforms],
+  ["os", "All systems", systems],
+  ["host", "All hosts", hosts],
+  [
+    "authMode",
+    "All identities",
+    { anonymous: "Anonymous", authenticated: "Authenticated" },
+  ],
   ["severity", "All severities", severities],
   ["status", "All statuses", statuses],
 ] as const;
@@ -151,16 +170,78 @@ function Trend({ trend }: Pick<DesktopErrorPage, "trend">) {
 const filterNames = {
   brand: "Brand",
   module: "Module",
-  platform: "Platform",
+  os: "Operating system",
+  authMode: "Identity",
+  host: "Host",
   version: "Version",
   status: "Status",
   severity: "Severity",
 };
 
+function AccountSearch({
+  project,
+  choose,
+}: {
+  project: string;
+  choose: (account: ReportAccount) => void;
+}) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const search = useDebouncedValue(text.trim());
+  const ready = !!search && text.trim() === search;
+  const results = useQuery({
+    queryKey: [...queryRoot, project, "search", search],
+    enabled: ready,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      request<ReportAccount[]>(
+        "/admin/report-accounts/search",
+        "POST",
+        { search },
+        project,
+        signal,
+      ),
+  });
+  return (
+    <div className="account-search">
+      <SearchField
+        label={t("Search accounts")}
+        value={text}
+        onChange={setText}
+      />
+      {ready && (
+        <>
+          <QueryFeedback query={results} />
+          {results.data && (
+            <div className="account-matches">
+              {results.data.length === 0 && (
+                <small>{t("No matching results")}</small>
+              )}
+              {results.data.map((a) => (
+                <button
+                  key={a.ref}
+                  onClick={() => {
+                    setText("");
+                    choose(a);
+                  }}
+                >
+                  {a.name ? a.name + " · " : ""}
+                  {a.subject}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function IssueFilters({
   input,
   filter,
   service,
+  accountSearch,
   invalidVersion,
   invalidId,
   refreshing,
@@ -169,6 +250,7 @@ function IssueFilters({
   input: DesktopErrorFilters;
   filter: (value: DesktopErrorFilters) => void;
   service: boolean;
+  accountSearch?: React.ReactNode;
   invalidVersion: boolean;
   invalidId: boolean;
   refreshing: boolean;
@@ -178,11 +260,11 @@ function IssueFilters({
   const [more, setMore] = useState(false);
   const count = Object.values(input).filter(Boolean).length;
   const controls = choices
-    .filter(([key]) => !service || key !== "brand")
+    .filter(([key]) => !service || (key !== "brand" && key !== "authMode"))
     .map(([field, label, values]) => {
       const value = input[field] ?? "";
       const onChange = (v: string) => filter({ ...input, [field]: v });
-      const freeText = service && (field === "module" || field === "platform");
+      const freeText = service && field === "module";
       const text = freeText
         ? value
         : t((values as Record<string, string>)[value] || label);
@@ -218,7 +300,8 @@ function IssueFilters({
         value,
         text,
         control,
-        frequent: field === "severity" || field === "status",
+        frequent:
+          field === "authMode" || field === "severity" || field === "status",
       };
     });
   const fields = [
@@ -278,6 +361,7 @@ function IssueFilters({
       {more ? (
         <div className="additional">
           {fields.filter((f) => !f.frequent).map((f) => f.control)}
+          {accountSearch}
         </div>
       ) : (
         fields.map(
@@ -328,6 +412,16 @@ function EventDetails({
       <summary>
         {new Date(event.occurredAt).toLocaleString(locale)} · {event.version} ·{" "}
         {event.process} · {event.errorType}
+        {event.authMode !== "service" && (
+          <span className="identity-label">
+            {" "}
+            {t(
+              event.authMode === "authenticated"
+                ? "Authenticated"
+                : "Anonymous",
+            )}
+          </span>
+        )}
       </summary>
       <dl className="event-fields">
         <div>
@@ -340,20 +434,29 @@ function EventDetails({
         <div>
           <dt>{t("System / architecture")}</dt>
           <dd>
-            {platforms[event.platform] || event.platform}
+            {systems[event.os] || event.os}
             {event.arch && " · " + event.arch}
           </dd>
         </div>
         {event.buildId && (
           <div>
-            <dt>{t("Desktop build")}</dt>
+            <dt>{t("Build ID")}</dt>
             <dd>{event.buildId}</dd>
           </div>
         )}
-        {event.webclientBuildId && (
+        <div>
+          <dt>{t("Host")}</dt>
+          <dd>
+            {t(hosts[event.host])} {event.hostVersion}
+          </dd>
+        </div>
+        {event.account && (
           <div>
-            <dt>{t("WebClient build")}</dt>
-            <dd>{event.webclientBuildId}</dd>
+            <dt>{t("Account")}</dt>
+            <dd>
+              {event.account.name && event.account.name + " · "}
+              {event.account.subject}
+            </dd>
           </div>
         )}
         <div>
@@ -424,6 +527,8 @@ export function DesktopErrors({
   const [page, setPage] = useState(1);
   const [id, setId] = useState("");
   const [allEvents, setAllEvents] = useState(false);
+  const [account, setAccount] = useState<ReportAccount>();
+  const [accountPage, setAccountPage] = useState(1);
   const [denied, setDenied] = useState(false);
   const filters = useDebouncedValue(input);
   const invalidVersion =
@@ -434,6 +539,10 @@ export function DesktopErrors({
   const invalidId = !!input.eventId && !/^[a-f0-9]{32}$/.test(input.eventId);
   const ready = !denied && !invalidVersion && !invalidId && filters === input;
   function filter(next: DesktopErrorFilters) {
+    if (!next.accountRef || next.authMode === "anonymous") {
+      setAccount(undefined);
+      if (next.accountRef) next = { ...next, accountRef: undefined };
+    }
     setInput(next);
     setPage(1);
     setId("");
@@ -453,6 +562,21 @@ export function DesktopErrors({
     enabled: ready && !!id,
     gcTime: 0,
     staleTime: 0,
+  });
+  const impacts = useQuery({
+    queryKey: [
+      ...queryRoot,
+      userId,
+      "accounts",
+      id,
+      detailFilters,
+      accountPage,
+    ],
+    enabled:
+      ready && !!id && !readOnly && !service && !!detail.data?.issue.accounts,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      api.accounts(id, detailFilters, accountPage, signal),
   });
   const history = useQuery({
     queryKey: [...queryRoot, userId, "history", id],
@@ -476,7 +600,7 @@ export function DesktopErrors({
     },
   });
 
-  const rejected = [list.error, detail.error, update.error].some(
+  const rejected = [list.error, detail.error, impacts.error, update.error].some(
     (error) =>
       error instanceof APIError &&
       (error.status === 401 || error.status === 403),
@@ -505,7 +629,7 @@ export function DesktopErrors({
   const issue = detail.data?.issue;
   return (
     <section className="desktop-errors">
-      <div className="metrics-grid">
+      <div className={"metrics-grid" + (service ? "" : " client-metrics")}>
         <MetricCard
           label={t("Error events")}
           value={data ? integer(data.summary.events) : "—"}
@@ -522,6 +646,20 @@ export function DesktopErrors({
           label={t("Fatal events")}
           value={data ? integer(data.summary.fatal) : "—"}
         />
+        {!service && (
+          <>
+            <MetricCard
+              label={t("Affected accounts")}
+              value={data ? integer(data.summary.accounts) : "—"}
+            />
+            <div className="mobile-only">
+              <MetricCard
+                label={t("SSO events")}
+                value={data ? integer(data.summary.authenticated) : "—"}
+              />
+            </div>
+          </>
+        )}
         <Trend trend={data?.trend ?? []} />
       </div>
       <div className="panel list-panel" aria-busy={list.isFetching}>
@@ -529,11 +667,36 @@ export function DesktopErrors({
           input={input}
           filter={filter}
           service={service}
+          accountSearch={
+            !readOnly &&
+            !service && (
+              <AccountSearch
+                project={project.id}
+                choose={(a) => {
+                  setAccount(a);
+                  filter({
+                    ...input,
+                    accountRef: a.ref,
+                    authMode: "authenticated",
+                  });
+                }}
+              />
+            )
+          }
           invalidVersion={invalidVersion}
           invalidId={invalidId}
           refreshing={!ready || list.isFetching}
           refresh={() => client.invalidateQueries({ queryKey: queryRoot })}
         />
+        {account && (
+          <button
+            className="chip"
+            onClick={() => filter({ ...input, accountRef: undefined })}
+          >
+            {t("Account")} · {account.name || account.subject}
+            <X size={14} />
+          </button>
+        )}
         {ready && <QueryFeedback query={list} />}
         {data &&
           (!data.total ? (
@@ -555,8 +718,14 @@ export function DesktopErrors({
                       <th>{t("Last version")}</th>
                       <th>{t("Latest severity")}</th>
                       <th className="center">{t("Status")}</th>
-                      <th className="numeric">{t("Events")}</th>
+                      <th className="numeric">
+                        {t("Events")}
+                        {!service && <div>{t("Anonymous")} / SSO</div>}
+                      </th>
                       <th className="numeric">{t(instances)}</th>
+                      {!service && (
+                        <th className="numeric">{t("Affected accounts")}</th>
+                      )}
                       <th>{t("Last seen")}</th>
                       <th>{t("Details")}</th>
                     </tr>
@@ -573,10 +742,10 @@ export function DesktopErrors({
                           <div className="muted-cell">{row.action}</div>
                         </td>
                         <td>
-                          {row.version}
+                          {row.version} · {t(hosts[row.host])}
                           <div className="muted-cell">
                             {service ? "" : brands[row.brand] + " · "}
-                            {platforms[row.platform] || row.platform}
+                            {systems[row.os] || row.os}
                           </div>
                         </td>
                         <td
@@ -589,8 +758,19 @@ export function DesktopErrors({
                         <td className="center">
                           <StatusPill label={statuses[row.status]} />
                         </td>
-                        <td className="numeric">{integer(row.events)}</td>
+                        <td className="numeric">
+                          {integer(row.events)}
+                          {!service && (
+                            <div className="muted-cell">
+                              {integer(row.events - row.authenticated)} /{" "}
+                              {integer(row.authenticated)}
+                            </div>
+                          )}
+                        </td>
                         <td className="numeric">{integer(row.devices)}</td>
+                        {!service && (
+                          <td className="numeric">{integer(row.accounts)}</td>
+                        )}
                         <td>{time(row.lastSeen)}</td>
                         <td>
                           <IconButton
@@ -598,6 +778,7 @@ export function DesktopErrors({
                             onClick={() => {
                               update.reset();
                               setAllEvents(false);
+                              setAccountPage(1);
                               setId(row.id);
                             }}
                           >
@@ -646,7 +827,10 @@ export function DesktopErrors({
                 type="checkbox"
                 checked={allEvents}
                 disabled={update.isPending}
-                onChange={(event) => setAllEvents(event.target.checked)}
+                onChange={(event) => {
+                  setAccountPage(1);
+                  setAllEvents(event.target.checked);
+                }}
               />{" "}
               {t("Ignore filters for this issue")}
             </label>
@@ -704,6 +888,72 @@ export function DesktopErrors({
                     </p>
                   ))}
                 </details>
+              )}
+              {!service && issue.accounts > 0 && (
+                <section className="account-impact">
+                  <h4>
+                    {t("Affected accounts")} · {integer(issue.accounts)}
+                  </h4>
+                  {!readOnly && (
+                    <>
+                      <QueryFeedback query={impacts} />
+                      {impacts.data && (
+                        <>
+                          {impacts.data.items.map((a) => (
+                            <button
+                              className="impact-row"
+                              key={a.ref}
+                              title={t("Filter by account")}
+                              onClick={() => {
+                                setAccount(a);
+                                filter({
+                                  ...detailFilters,
+                                  accountRef: a.ref,
+                                  authMode: "authenticated",
+                                });
+                              }}
+                            >
+                              <span>
+                                <strong>{a.name || a.subject}</strong>
+                                {a.name && <small>{a.subject}</small>}
+                              </span>
+                              <span>
+                                {integer(a.events)} {t("Events")} ·{" "}
+                                {time(a.lastSeen)}
+                              </span>
+                              <ChevronRight size={15} />
+                            </button>
+                          ))}
+                          {impacts.data.total > impacts.data.pageSize && (
+                            <div className="actions">
+                              <IconButton
+                                label={t("Previous page")}
+                                disabled={accountPage === 1}
+                                onClick={() => setAccountPage(accountPage - 1)}
+                              >
+                                <ChevronLeft size={16} />
+                              </IconButton>
+                              {accountPage} /{" "}
+                              {Math.ceil(
+                                impacts.data.total / impacts.data.pageSize,
+                              )}
+                              <IconButton
+                                label={t("Next page")}
+                                disabled={
+                                  accountPage * impacts.data.pageSize >=
+                                  impacts.data.total
+                                }
+                                onClick={() => setAccountPage(accountPage + 1)}
+                              >
+                                <ChevronRight size={16} />
+                              </IconButton>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </section>
               )}
               {update.error && (
                 <p role="alert" className="error-text">

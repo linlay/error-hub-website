@@ -325,7 +325,7 @@ function Console({
                 <>
                   <p>
                     {t(
-                      "Start collecting errors from a desktop app or a backend service.",
+                      "Start collecting errors from a client app or a backend service.",
                     )}
                   </p>
                   <button className="primary" onClick={() => setCreate(true)}>
@@ -345,7 +345,13 @@ function Console({
                   readOnly={!admin}
                 />
               )}
-              {tab === 1 && <Daily id={project.id} />}
+              {tab === 1 && (
+                <Daily
+                  key={project.id}
+                  id={project.id}
+                  client={project.kind === "client"}
+                />
+              )}
               {admin && tab === 2 && (
                 <Projects
                   projects={data}

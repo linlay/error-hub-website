@@ -42,7 +42,7 @@ export function CreateProject({
   created: (c: Connection) => void;
 }) {
   const { t } = useI18n();
-  const [kind, setKind] = useState("desktop");
+  const [kind, setKind] = useState("client");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -53,13 +53,12 @@ export function CreateProject({
         await request<Connection>("/admin/projects", "POST", {
           ...v,
           kind,
-          legacy: v.legacy === "on",
         }),
       );
     } catch (e) {
       setError(
         e instanceof APIError && e.status === 409
-          ? "Name already in use or legacy endpoint already assigned."
+          ? "Name and environment already in use."
           : "Request failed",
       );
       setBusy(false);
@@ -74,7 +73,7 @@ export function CreateProject({
             required
             maxLength={48}
             name="name"
-            placeholder={kind === "desktop" ? "Desktop" : "api-server"}
+            placeholder={kind === "client" ? "Desktop" : "api-server"}
             autoFocus
           />
         </label>
@@ -91,16 +90,10 @@ export function CreateProject({
         <label>
           {t("Type")}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="desktop">Desktop / WebClient</option>
+            <option value="client">{t("Client")}</option>
             <option value="service">{t("Service")}</option>
           </select>
         </label>
-        {kind === "desktop" && (
-          <label className="check">
-            <input type="checkbox" name="legacy" />
-            {t("Legacy endpoint")} <code>/api/report/errors</code>
-          </label>
-        )}
         {error && <div role="alert">{t(error)}</div>}
         <button className="primary" disabled={busy}>
           {t("Create project")}
@@ -132,44 +125,37 @@ export function Connect({
 }) {
   const { project: p, token } = item;
   const { t } = useI18n();
-  const desktop = p.kind === "desktop";
-  const url = location.origin + "/api/v1/projects/" + p.id + "/events";
-  const base = {
-    schemaVersion: 1,
+  const client = p.kind === "client";
+  const url = location.origin + "/api/v1/events";
+  const payload = {
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
-    severity: "error",
-    version: "1.0.0",
-    errorType: "Error",
-    frames: [],
+    app: { version: "1.0.0", buildId: "unknown" },
+    runtime: client
+      ? { host: "desktop", os: "darwin", arch: "arm64", process: "main" }
+      : { host: "server", os: "linux", arch: "amd64", process: "service" },
+    error: {
+      severity: "error",
+      type: "Error",
+      frames: [],
+      ...(client
+        ? {
+            module: "updates",
+            action: "verify-package",
+            code: "UPDATE_CHECKSUM_MISMATCH",
+          }
+        : {
+            module: "worker",
+            action: "execute",
+            code: "TASK_FAILED",
+            message: "Queue timeout",
+          }),
+    },
+    breadcrumbs: [],
   };
-  const payload = desktop
-    ? {
-        ...base,
-        deviceId: "00000000000000000000000000000002",
-        brand: "zenmind",
-        platform: "darwin",
-        arch: "arm64",
-        buildId: "unknown",
-        process: "main",
-        module: "updates",
-        action: "verify-package",
-        code: "UPDATE_CHECKSUM_MISMATCH",
-        breadcrumbs: ["check-update"],
-      }
-    : {
-        ...base,
-        instanceId: "00000000000000000000000000000002",
-        platform: "linux",
-        module: "worker",
-        code: "TASK_FAILED",
-        message: "Queue timeout",
-      };
   const example =
-    "curl -i -X POST '" +
-    url +
-    "' -H 'Content-Type: application/json' " +
-    (desktop ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
+    `curl -i -X POST '${url}' -H 'Content-Type: application/json' -H 'X-Project-ID: ${p.id}' -H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' ` +
+    (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
     "--data-binary '" +
     JSON.stringify(payload) +
     "'";
@@ -184,16 +170,11 @@ export function Connect({
         </div>
       )}
       <CodeLine label={t("Collector URL")} value={url} />
-      {p.legacy && (
-        <CodeLine
-          label={t("Legacy endpoint")}
-          value={location.origin + "/api/report/errors"}
-        />
-      )}
+      <CodeLine label="X-Project-ID" value={p.id} />
       <p>
         {t(
-          desktop
-            ? "Send only approved anonymous fields. No cookies or authorization headers."
+          client
+            ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
             : "Use a service token in the Authorization header.",
         )}
       </p>
@@ -232,7 +213,7 @@ export function Projects({
   const [busy, setBusy] = useState(false);
   async function update(
     p: Project,
-    changes: { enabled?: boolean; rotate?: boolean; legacy?: boolean },
+    changes: { enabled?: boolean; rotate?: boolean },
   ) {
     if (
       changes.rotate &&
@@ -255,11 +236,7 @@ export function Projects({
       if (updated.token) connect(updated);
       refresh();
     } catch (e) {
-      setError(
-        e instanceof APIError && e.status === 409
-          ? "This endpoint can only be assigned to one desktop project."
-          : "Request failed",
-      );
+      setError("Request failed");
     } finally {
       setBusy(false);
     }
@@ -309,7 +286,7 @@ export function Projects({
                       ) : (
                         <>
                           <Monitor size={16} />
-                          Desktop
+                          {t("Client")}
                         </>
                       )}
                     </span>
@@ -327,17 +304,7 @@ export function Projects({
                         {t("Rotate token")}
                       </button>
                     ) : (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          disabled={busy}
-                          checked={p.legacy}
-                          onChange={(e) =>
-                            update(p, { legacy: e.target.checked })
-                          }
-                        />
-                        {t("Legacy endpoint")}
-                      </label>
+                      <span className="muted-cell">{t("Anonymous / SSO")}</span>
                     )}
                   </td>
                   <td>

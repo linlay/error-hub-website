@@ -14,8 +14,9 @@ import type { Day } from "./types";
 import { useI18n } from "./i18n";
 import { request } from "./api";
 import { QueryFeedback, EmptyState, IconButton, integer } from "./components";
-export function Daily({ id }: { id: string }) {
+export function Daily({ id, client }: { id: string; client: boolean }) {
   const { t } = useI18n();
+  const [mode, setMode] = useState("");
   const [days, setDays] = useState(30);
   const q = useQuery({
     queryKey: ["daily", id],
@@ -28,7 +29,15 @@ export function Daily({ id }: { id: string }) {
     const day = new Date(now - (days - 1 - i) * 86400000)
       .toISOString()
       .slice(0, 10);
-    return byDay.get(day) ?? { day, total: 0, fatal: 0 };
+    const d = byDay.get(day);
+    if (!d || !client || !mode) return d ?? { day, total: 0, fatal: 0 };
+    return mode === "authenticated"
+      ? { day, total: d.authenticated, fatal: d.authenticatedFatal }
+      : {
+          day,
+          total: d.total - d.authenticated,
+          fatal: d.fatal - d.authenticatedFatal,
+        };
   });
   const rows = series.filter((d) => d.total > 0).reverse();
   return (
@@ -39,6 +48,17 @@ export function Daily({ id }: { id: string }) {
           <span>{t("Fatal events")}</span>
         </div>
         <div className="actions">
+          {client && (
+            <select
+              value={mode}
+              aria-label={t("All identities")}
+              onChange={(e) => setMode(e.target.value)}
+            >
+              <option value="">{t("All identities")}</option>
+              <option value="anonymous">{t("Anonymous")}</option>
+              <option value="authenticated">{t("Authenticated")}</option>
+            </select>
+          )}
           <select
             aria-label={t("Daily trend")}
             value={days}

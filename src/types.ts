@@ -1,14 +1,14 @@
 export type DesktopErrorStatus =
-  | "open"
-  | "investigating"
-  | "resolved"
-  | "regressed";
+  "open" | "investigating" | "resolved" | "regressed";
 export type DesktopErrorFilters = Partial<
   Record<
     | "brand"
     | "module"
     | "version"
-    | "platform"
+    | "os"
+    | "host"
+    | "accountRef"
+    | "authMode"
     | "severity"
     | "status"
     | "eventId",
@@ -24,7 +24,8 @@ type DesktopFailure = {
   errorType: string;
   severity: "warning" | "error" | "fatal";
   version: string;
-  platform: string;
+  os: string;
+  host: string;
 };
 
 export type DesktopIssue = DesktopFailure & {
@@ -34,6 +35,8 @@ export type DesktopIssue = DesktopFailure & {
   lastSeen: number;
   events: number;
   devices: number;
+  accounts: number;
+  authenticated: number;
 };
 
 export type DesktopErrorPage = {
@@ -41,19 +44,28 @@ export type DesktopErrorPage = {
   total: number;
   page: number;
   pageSize: number;
-  summary: { events: number; devices: number; issues: number; fatal: number };
+  summary: {
+    events: number;
+    devices: number;
+    accounts: number;
+    authenticated: number;
+    issues: number;
+    fatal: number;
+  };
   trend: { day: string; events: number }[];
 };
 
 export type DesktopErrorEvent = DesktopFailure & {
-  schemaVersion: 1;
+  authMode: "anonymous" | "authenticated" | "service";
+  account?: ReportAccount;
+  hostVersion?: string;
   eventId: string;
   occurredAt: number;
   process: string;
   message?: string;
   arch: string;
   buildId: string;
-  webclientBuildId?: string;
+
   breadcrumbs: string[];
   frames: {
     file: string;
@@ -68,9 +80,8 @@ export type Project = {
   id: string;
   name: string;
   environment: string;
-  kind: "desktop" | "service";
+  kind: "client" | "service";
   enabled: boolean;
-  legacy: boolean;
 };
 export type User = { username: string; project: string };
 export type Change = {
@@ -79,4 +90,12 @@ export type Change = {
   previous: DesktopErrorStatus;
   status: DesktopErrorStatus;
 };
-export type Day = { day: string; total: number; fatal: number };
+export type Day = {
+  day: string;
+  total: number;
+  fatal: number;
+  authenticated: number;
+  authenticatedFatal: number;
+};
+
+export type ReportAccount = { ref: string; subject: string; name?: string };

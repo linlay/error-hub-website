@@ -2,6 +2,7 @@ import type {
   User,
   Project,
   DesktopErrorPage,
+  ReportAccount,
   DesktopIssue,
   DesktopErrorEvent,
   DesktopErrorFilters,
@@ -58,6 +59,27 @@ export const api = {
       return base + "/" + id;
     };
     return {
+      accounts: (
+        id: string,
+        filters: DesktopErrorFilters,
+        page: number,
+        signal: AbortSignal,
+      ) =>
+        request<{
+          total: number;
+          items: (ReportAccount & { events: number; lastSeen: number })[];
+          pageSize: number;
+        }>(
+          path(id) +
+            "/accounts?page=" +
+            page +
+            "&pageSize=10&" +
+            query(filters),
+          "GET",
+          undefined,
+          project,
+          signal,
+        ),
       desktopErrors: (
         filters: DesktopErrorFilters,
         page: number,

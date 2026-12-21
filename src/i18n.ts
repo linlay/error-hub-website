@@ -35,8 +35,6 @@ const messages: Record<string, string> = {
   "Hide password": "隐藏密码",
   "New errors, one place.": "统一查看应用异常",
   "Error monitoring": "异常监控",
-  "Create a project to get its unique ingestion URL.":
-    "创建项目后即可获取独立的上报地址。",
   Account: "账号",
   "Issues and diagnostics": "异常与诊断",
   Overview: "概览",
@@ -55,8 +53,26 @@ const messages: Record<string, string> = {
   "Error events by day (UTC)": "每日异常趋势（UTC）",
   "Error events": "异常次数",
   "Event ID": "事件编号",
-  "Desktop build": "Desktop 构建编号",
-  "WebClient build": "WebClient 构建编号",
+  "Build ID": "构建编号",
+  "Name and environment already in use.": "项目名称和环境组合重复。",
+  "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events.":
+    "匿名上报使用下方示例。关联账号时，使用专用 Bearer 凭证，并在请求体中设置 requireAuth 为 true。",
+  "Anonymous / SSO": "匿名 / SSO",
+  "All identities": "全部上报身份",
+  Authenticated: "SSO 认证",
+  Anonymous: "匿名",
+  Identity: "上报身份",
+  "All hosts": "全部宿主",
+  Host: "运行宿主",
+  "Affected accounts": "受影响账号",
+  "SSO events": "SSO 认证异常次数",
+  "Filter by account": "按账号筛选",
+  "Operating system": "操作系统",
+  "Search accounts": "搜索账号",
+  Browser: "浏览器",
+  Mobile: "移动端",
+  Server: "服务器",
+
   Severity: "严重程度",
   "Call stack": "调用栈",
   Bundle: "构建产物",
@@ -124,8 +140,8 @@ const messages: Record<string, string> = {
   "New project": "新建项目",
   "Create project": "创建项目",
   "No projects yet": "创建第一个项目",
-  "Start collecting errors from a desktop app or a backend service.":
-    "接入桌面客户端或后端服务，集中查看异常和处理记录。",
+  "Start collecting errors from a client app or a backend service.":
+    "接入客户端或后端服务，集中查看异常和处理记录。",
   Name: "名称",
   Environment: "环境",
   Type: "接入类型",
@@ -135,20 +151,18 @@ const messages: Record<string, string> = {
   Pause: "暂停接收",
   Resume: "恢复接收",
   Connect: "接入说明",
-  "Legacy endpoint": "兼容旧上报地址",
   "Rotate token": "轮换令牌",
   "Rotate and invalidate the previous token?": "轮换后旧令牌立即失效，继续吗？",
   "New token, visible only once": "新令牌仅显示一次，请立即保存",
   Project: "项目",
   "Collector URL": "上报地址",
-  "Send only approved anonymous fields. No cookies or authorization headers.":
-    "仅发送获授权的匿名字段，不附带 Cookie 和身份凭据。",
   "Use a service token in the Authorization header.":
     "使用服务令牌设置 Authorization 请求头。",
   "Change password": "修改密码",
   "Current password": "当前密码",
   "New password": "新密码",
-  "Changing your password signs out all sessions.": "修改密码后所有会话都会退出。",
+  "Changing your password signs out all sessions.":
+    "修改密码后所有会话都会退出。",
   Save: "保存",
   "Add reader": "添加只读成员",
   Revoke: "撤销访问",
@@ -158,8 +172,6 @@ const messages: Record<string, string> = {
     "只读成员只能查看授权项目的异常与趋势。",
   "Use 3–40 lowercase letters, digits, dots, underscores or hyphens.":
     "使用 3 至 40 个小写字母、数字、点、下划线或短横线。",
-  "Name already in use or legacy endpoint already assigned.":
-    "名称和环境组合重复，或旧上报地址已被占用。",
   "Last 30 days · up to 50,000 events": "近 30 天 · 最多保留 5 万条明细",
   "Daily totals · 180 days · UTC": "近 180 天按日汇总 · UTC",
   "No events yet": "暂未收到异常",
@@ -180,7 +192,6 @@ const messages: Record<string, string> = {
   Client: "客户端",
   Source: "来源",
   Events: "事件数",
-  Platform: "平台",
   Open: "打开",
   "Access denied": "无访问权限",
   "Last version": "最近版本",
@@ -191,8 +202,6 @@ const messages: Record<string, string> = {
   "Show original bundle": "构建位置",
   "Cannot load account.": "无法读取账号。",
   "UTC day": "日期（UTC）",
-  "This endpoint can only be assigned to one desktop project.":
-    "旧地址只能分配给一个桌面项目。",
   "Use a short lowercase environment name.":
     "环境名请用小写英文、数字、短横线或下划线。",
   "Projects and environments are isolated.":

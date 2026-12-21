@@ -72,7 +72,7 @@ details p { margin-top: 6px; }
   :root { --page-gap: 8px; }
   .metric, .list-panel { padding-block: 8px; }
   .pagination { padding-top: 4px; }
-  .error-filters { margin-bottom: 8px; }
+  .error-filters { margin-bottom: 6px; }
   :root[data-background="neutral"] {
     --page-gap: 6px;
     .topbar { min-height: 40px; padding-block: 2px; }
@@ -98,6 +98,7 @@ details p { margin-top: 6px; }
   .error-filters > .search { flex: 1 0 112px; }
   .error-filters .more span, .error-filters:not(.expanded) .frequent { display: none; }
   .mobile-only { display: inline-flex; }
+  .client-metrics .mobile-only { display: contents; }
   .frequent, .additional { order: 2; flex-basis: 100%; gap: 6px; }
   .error-filters [role="alert"] { order: 3; }
   .error-filters :is(.frequent,.additional) > * { flex: 1 1 115px; width: 0; }
@@ -110,3 +111,27 @@ details p { margin-top: 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend span::before { content: ""; width: 10px; height: 3px; background: var(--color-primary); }
 .legend span + span::before { background: var(--color-danger); }
+
+@media (min-width:761px) {
+  .client-metrics { grid-template-columns: repeat(5,minmax(0,1fr)) minmax(150px,1.7fr); }
+}
+.identity-label { margin-left: 8px; color: var(--color-primary-strong); }
+.account-impact { margin: 16px 0; }
+.account-impact h4 { margin-bottom: 6px; }
+.impact-row { display: flex; align-items: center; width: 100%; height: auto; text-align: left; padding: 8px 10px; gap: 8px; margin-bottom: 4px; }
+.impact-row span { min-width: 0; overflow-wrap:anywhere; white-space:normal; }
+.impact-row span:first-child { flex: 1; }
+.impact-row small { display: block; }
+.impact-row small, .impact-row span + span { font-size:12px; color:var(--color-text-soft); }
+.impact-row span + span { max-width:52%; }
+
+@media (min-width: 761px) {
+ .desktop-errors .pinned-table td strong.wrap { min-width: 210px; }
+ .desktop-errors .pinned-table :is(td,th) { padding-inline: 8px; }
+}
+
+.account-search { min-width:0; }
+.account-search .search { width:100%; }
+.account-matches { display:flex; flex-wrap:wrap; gap:4px; max-height:120px; overflow:auto; margin-top:4px; }
+.account-matches button { max-width:100%; overflow-wrap:anywhere; white-space:normal; height:auto; padding:6px; }
+.account-search:has(.account-matches) { flex-basis:100%; }

@@ -3,18 +3,26 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, access } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { mkdtemp, rm, mkdir, access, writeFile } from "node:fs/promises";
+import { randomBytes, generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const data = await mkdtemp(path.join(tmpdir(), "error-hub-smoke-"));
 const secret = randomBytes(18).toString("hex");
+const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+});
+const keyFile = path.join(data, "synthetic-public.pem");
+await writeFile(keyFile, publicKey.export({ type: "spki", format: "pem" }));
 const exe = fileURLToPath(new URL("../../bin/error-hub", import.meta.url));
 const server = spawn(exe, [], {
   env: {
     ...process.env,
+    ERROR_HUB_SSO_ISSUER: "https://identity.invalid",
+    ERROR_HUB_SSO_AUDIENCE: "error-hub",
+    ERROR_HUB_SSO_PUBLIC_KEY: keyFile,
     ADDR: "127.0.0.1:0",
     DATA_DIR: data,
     INITIAL_ADMIN_PASSWORD: secret,
@@ -108,20 +116,19 @@ try {
   await button("新建项目").click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("[name=name]").fill("Desktop");
-  await dialog.getByRole("checkbox").check();
+
   await button("创建项目").click();
   await dialog.getByText("上报地址", { exact: true }).waitFor();
   const [p] = await (await api.get(url + "/admin/projects")).json();
-  assert.equal(p.kind, "desktop");
+  assert.equal(p.kind, "client");
   const sample = {
-    schemaVersion: 1,
     eventId: "1".repeat(32),
     deviceId: "a".repeat(32),
     occurredAt: Date.now() - 5000,
     brand: "zenmind",
     version: "1.2.3",
     buildId: "unknown",
-    platform: "darwin",
+    os: "darwin",
     arch: "arm64",
     process: "main",
     module: "updates",
@@ -129,19 +136,69 @@ try {
     code: "UPDATE_CHECKSUM_MISMATCH",
     severity: "error",
     errorType: "Error",
-    frames: [{ file: "main/index.js", line: 1, column: 238 }],
+    frames: [{ file: "dist-electron/main/index.js", line: 1, column: 238 }],
     breadcrumbs: ["check-update", "verify-package"],
   };
-  const send = async (data) => {
-    const r = await fetch(url + "/api/report/errors", {
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const content =
+    encode({ alg: "RS256", typ: "at+jwt" }) +
+    "." +
+    encode({
+      iss: "https://identity.invalid",
+      sub: "synthetic-account",
+      aud: "error-hub",
+      name: "Example Test",
+      scope: "errors:write",
+      project_id: p.id,
+      exp: now + 600,
+      iat: now,
+    });
+  const access =
+    content +
+    "." +
+    sign("sha256", Buffer.from(content), privateKey).toString("base64url");
+  const send = async (data, authenticated = false) => {
+    const {
+      eventId,
+      occurredAt,
+      brand,
+      version,
+      buildId,
+      arch,
+      os,
+      process,
+      module,
+      action,
+      code,
+      severity,
+      errorType,
+      frames,
+      breadcrumbs,
+    } = data;
+    const r = await fetch(url + "/api/v1/events", {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
+      headers: {
+        "content-type": "application/json",
+        "X-Project-ID": p.id,
+        "X-Device-ID": data.deviceId,
+        ...(authenticated ? { Authorization: "Bearer " + access } : {}),
+      },
+      body: JSON.stringify({
+        requireAuth: authenticated,
+        eventId,
+        occurredAt,
+        app: { brand, version, buildId },
+        runtime: { host: "desktop", arch, os, process },
+        error: { module, action, code, severity, type: errorType, frames },
+        breadcrumbs,
+      }),
     });
     assert.equal(r.status, 204);
   };
-  await send(sample);
-  await send(sample);
+  await send(sample, true);
+  await send(sample, true);
   for (let i = 1; i <= 13; i++) {
     await send({
       ...sample,
@@ -156,6 +213,33 @@ try {
   await page.getByText("UPDATE_CHECKSUM_MISMATCH", { exact: true }).waitFor();
   await checkOverflow();
   assert.equal(await page.locator(".metric strong").first().innerText(), "14");
+  await page.getByLabel("全部上报身份").selectOption("authenticated");
+  await page.waitForFunction(
+    () => document.querySelector(".metric strong")?.innerText === "1",
+  );
+  await button("查看详情").click();
+  await dialog.locator(".impact-row").getByText("Example Test").click();
+  await page
+    .locator(".chip")
+    .getByText(/Example Test/)
+    .or(page.locator(".chip").filter({ hasText: "Example Test" }))
+    .first()
+    .waitFor();
+  await button("重置").click();
+  await page.waitForFunction(
+    () => document.querySelector(".metric strong")?.innerText === "14",
+  );
+  await button("更多筛选").click();
+  await page.getByLabel("搜索账号").fill("synthetic-account");
+  await page.locator(".account-matches button").click();
+  await page.waitForFunction(
+    () => document.querySelector(".metric strong")?.innerText === "1",
+  );
+  await button("重置").click();
+  await button("更多筛选").click();
+  await page.waitForFunction(
+    () => document.querySelector(".metric strong")?.innerText === "14",
+  );
   await capture("issues");
   // A full page exercises sticky headings, scroll behavior, and pagination.
   const scenarios = [
@@ -184,7 +268,7 @@ try {
         deviceId: ((i + j) % 4).toString(16).padStart(32, "0"),
         occurredAt: Date.now() - (i + 1) * 3900000 - j * 86400000,
         version: "1.2." + (3 - (i % 3)),
-        platform: i % 3 === 1 ? "win32" : "darwin",
+        os: i % 3 === 1 ? "win32" : "darwin",
         severity: ["warning", "fatal", "error", "error"][i % 4],
       });
     }
@@ -388,7 +472,10 @@ try {
   const readerSecret = randomBytes(4).toString("hex");
   const readerPassword = dialog.locator("[name=password]");
   await readerPassword.fill("一二三四五六😀");
-  assert.equal(await readerPassword.evaluate((el) => el.checkValidity()), false);
+  assert.equal(
+    await readerPassword.evaluate((el) => el.checkValidity()),
+    false,
+  );
   await readerPassword.fill(readerSecret);
   await button("添加只读成员").last().click();
   await button("撤销访问").waitFor();
@@ -408,6 +495,10 @@ try {
     .first()
     .waitFor();
   assert.equal(await button("已解决").count(), 0);
+  assert.equal(
+    await dialog.getByText(/synthetic-account|Example Test/).count(),
+    0,
+  );
   await button("关闭").click();
   await button("账号设置").click();
   await button("修改密码").click();
