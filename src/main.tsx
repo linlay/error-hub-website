@@ -15,7 +15,6 @@ import {
   Layers3,
   LogIn,
   Menu,
-  Plus,
   UserPlus,
   Users,
   X,
@@ -25,7 +24,6 @@ import { Language, useI18n } from "./i18n";
 import { QueryFeedback } from "./components";
 import { canAssociate, type User, type Project } from "./types";
 import {
-  CreateProject,
   Connect,
   Projects,
   Members,
@@ -157,7 +155,7 @@ const pages = [
   {
     name: "Projects",
     group: "Administration",
-    description: "Projects and environments are isolated.",
+    description: "Projects are isolated.",
     icon: FolderKanban,
   },
   {
@@ -182,13 +180,9 @@ function Console({
   const [navigation, setNavigation] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
-  const [create, setCreate] = useState(false);
   const [password, setPassword] = useState(false);
-  const [connection, setConnection] = useState<{
-    project: Project;
-    token: string;
-  }>();
   const [error, setError] = useState("");
+  const [connection, setConnection] = useState<Project>();
   const admin = !user.project;
   const projects = useQuery({
     queryKey: ["projects", user.username, user.project],
@@ -274,13 +268,13 @@ function Console({
             <div className="switcher">
               <select
                 aria-label={t("Selected project")}
-                title={[project.brand, project.name, project.environment].filter(Boolean).join(" · ")}
+                title={project.name}
                 value={project.id}
                 onChange={(e) => select(e.target.value)}
               >
                 {data.map((p) => (
                   <option value={p.id} key={p.id}>
-                    {p.brand && p.brand + " · "}{p.name} · {p.environment}
+                    {p.name}
                   </option>
                 ))}
               </select>
@@ -293,16 +287,10 @@ function Console({
               className="primary connect"
               aria-label={t("Connect")}
               title={t("Connect")}
-              onClick={() => setConnection({ project, token: "" })}
+              onClick={() => setConnection(project)}
             >
               <Code2 size={16} />
               <span>{t("Connect")}</span>
-            </button>
-          )}
-          {admin && project && tab === 2 && (
-            <button className="primary" onClick={() => setCreate(true)}>
-              <Plus size={16} />
-              {t("New project")}
             </button>
           )}
           {admin && project && tab === 3 && (
@@ -320,20 +308,7 @@ function Console({
               <div className="burst">
                 <Layers3 size={32} />
               </div>
-              <h2>{t(admin ? "No projects yet" : "No project selected")}</h2>
-              {admin && (
-                <>
-                  <p>
-                    {t(
-                      "Start collecting errors from a client app or a backend service.",
-                    )}
-                  </p>
-                  <button className="primary" onClick={() => setCreate(true)}>
-                    <Plus size={17} />
-                    {t("New project")}
-                  </button>
-                </>
-              )}
+              <h2>{t("No project selected")}</h2>
             </section>
           )}
           {!projects.error && project && (
@@ -371,17 +346,6 @@ function Console({
           )}
         </div>
       </main>
-      {create && (
-        <CreateProject
-          close={() => setCreate(false)}
-          created={(c) => {
-            setCreate(false);
-            select(c.project.id);
-            setConnection(c);
-            void projects.refetch();
-          }}
-        />
-      )}
       {connection && (
         <Connect
           item={connection}

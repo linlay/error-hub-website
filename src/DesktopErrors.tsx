@@ -47,15 +47,12 @@ import type {
 const systems: Record<string, string> = {
   darwin: "macOS",
   win32: "Windows",
-  linux: "Linux",
   ios: "iOS",
   android: "Android",
 };
 const hosts: Record<string, string> = {
   desktop: "Desktop",
-  browser: "Browser",
   mobile: "Mobile",
-  server: "Server",
 };
 const severities = { warning: "Warning", error: "Error", fatal: "Fatal" };
 const statuses = {
@@ -83,7 +80,6 @@ const modules = [
   "unknown",
 ];
 const choices = [
-  ["brand", "All brands", {}],
   [
     "module",
     "All modules",
@@ -165,7 +161,6 @@ function Trend({ trend }: Pick<DesktopErrorPage, "trend">) {
 }
 
 const filterNames = {
-  brand: "Brand",
   module: "Module",
   os: "Operating system",
   attribution: "Attribution",
@@ -174,6 +169,10 @@ const filterNames = {
   status: "Status",
   severity: "Severity",
 };
+
+function accountLabel({ userId, username }: ReportAccount) {
+  return username ? username + " · " + userId : userId;
+}
 
 function AccountSearch({
   project,
@@ -202,7 +201,7 @@ function AccountSearch({
   return (
     <div className="account-search">
       <SearchField
-        label={t("Search accounts")}
+        label={t("Search by user ID or name")}
         value={text}
         onChange={setText}
       />
@@ -222,7 +221,7 @@ function AccountSearch({
                     choose(a);
                   }}
                 >
-                  {a.subject}
+                  {accountLabel(a)}
                 </button>
               ))}
             </div>
@@ -236,9 +235,7 @@ function AccountSearch({
 function IssueFilters({
   input,
   filter,
-  service,
   showAccounts,
-  brand,
   accountSearch,
   invalidVersion,
   invalidId,
@@ -247,9 +244,7 @@ function IssueFilters({
 }: {
   input: DesktopErrorFilters;
   filter: (value: DesktopErrorFilters) => void;
-  service: boolean;
   showAccounts: boolean;
-  brand: string;
   accountSearch?: React.ReactNode;
   invalidVersion: boolean;
   invalidId: boolean;
@@ -260,26 +255,13 @@ function IssueFilters({
   const [more, setMore] = useState(false);
   const count = Object.values(input).filter(Boolean).length;
   const controls = choices
-    .filter(([key]) => !(service && key === "brand") && (showAccounts || key !== "attribution"))
+    .filter(([key]) => showAccounts || key !== "attribution")
     .map(([field, label, options]) => {
-      const values = field === "brand" ? { [brand]: brand } : options;
+      const values = options;
       const value = input[field] ?? "";
       const onChange = (v: string) => filter({ ...input, [field]: v });
-      const freeText = service && field === "module";
-      const text = freeText
-        ? value
-        : t((values as Record<string, string>)[value] || label);
-      const control = freeText ? (
-        <input
-          key={field}
-          type="search"
-          placeholder={t(filterNames[field])}
-          aria-label={t(filterNames[field])}
-          title={value || t(filterNames[field])}
-          value={value}
-          onChange={(e) => onChange(e.target.value.trim())}
-        />
-      ) : (
+      const text = t((values as Record<string, string>)[value] || label);
+      const control = (
         <select
           key={field}
           className={field}
@@ -393,7 +375,7 @@ function IssueFilters({
       )}
       {invalidVersion && (
         <span role="alert">
-          {t(service ? "Unknown version" : "Enter a version such as 0.5.89.")}
+          {t("Enter a version such as 0.5.89.")}
         </span>
       )}
     </div>
@@ -401,28 +383,26 @@ function IssueFilters({
 }
 
 function EventDetails({
+  project,
   event,
   first,
 }: {
+  project: string;
   event: DesktopErrorEvent;
   first: boolean;
 }) {
   const { t, locale } = useI18n();
+  const go = project === "platform";
+  const mobile = project === "mobile";
   return (
     <details className="error-event" open={first}>
       <summary>
         {new Date(event.occurredAt).toLocaleString(locale)} · {event.version} ·{" "}
         {event.process} · {event.errorType}
-        {event.attribution !== "service" && (
-          <span className="identity-label">
-            {" "}
-            {t(
-              event.attribution === "associated"
-                ? "Associated"
-                : "Anonymous",
-            )}
-          </span>
-        )}
+        <span className="identity-label">
+          {" "}
+          {t(event.attribution === "associated" ? "Associated" : "Anonymous")}
+        </span>
       </summary>
       <dl className="event-fields">
         <div>
@@ -455,7 +435,7 @@ function EventDetails({
           <div>
             <dt>{t("Associated account")}</dt>
             <dd>
-              {event.account.subject}
+              {accountLabel(event.account)}
             </dd>
           </div>
         )}
@@ -468,19 +448,12 @@ function EventDetails({
           <dd>{t(severities[event.severity])}</dd>
         </div>
       </dl>
-      {event.message && <p className="notice">{event.message}</p>}
       <h4>{t("Call stack")}</h4>
       {event.frames.length ? (
         <ol>
           {event.frames.map((frame, i) => {
-            const go =
-              event.process === "service" &&
-              event.module === "agent-platform" &&
-              (event.errorType === "GoPanic" ||
-                event.errorType === "GoError") &&
-              frame.file.endsWith(".go");
-            const mobile = event.process === "react-native";
             const mapped =
+              mobile &&
               typeof frame.sourceFile === "string" &&
               frame.sourceFile &&
               [frame.sourceLine, frame.sourceColumn].every(
@@ -495,17 +468,7 @@ function EventDetails({
                   </code>
                 )}
                 <code className={mapped ? "muted-cell" : ""}>
-                  {t(
-                    go
-                      ? "Source location"
-                      : mobile
-                        ? "Bytecode offset"
-                        : event.attribution === "service"
-                          ? "File"
-                          : mapped
-                            ? "Bundle"
-                            : "Unmapped",
-                  )}{" "}
+                  {t(go ? "Source location" : mobile ? "Bytecode offset" : "Bundle")}{" "}
                   · {frame.file}:{mobile ? frame.column - 1 : frame.line}
                   {!go && !mobile && ":" + frame.column}
                 </code>
@@ -530,9 +493,7 @@ export function DesktopErrors({
   readOnly: boolean;
 }) {
   const showAccounts = canAssociate(project);
-  const service = project.kind === "service";
   const api = hub.issueAPI(project.id);
-  const instances = service ? "Instances" : "Affected installations";
   const { t } = useI18n();
   const client = useQueryClient();
   const [input, setInput] = useState<DesktopErrorFilters>({});
@@ -545,9 +506,7 @@ export function DesktopErrors({
   const filters = useDebouncedValue(input);
   const invalidVersion =
     !!input.version &&
-    (service
-      ? !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(input.version)
-      : !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(input.version));
+    !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(input.version);
   const invalidId = !!input.eventId && !/^[a-f0-9]{32}$/.test(input.eventId);
   const ready = !denied && !invalidVersion && !invalidId && filters === input;
   function filter(next: DesktopErrorFilters) {
@@ -651,7 +610,7 @@ export function DesktopErrors({
           value={data ? integer(data.summary.issues) : "—"}
         />
         <MetricCard
-          label={t(instances)}
+          label={t("Affected devices")}
           value={data ? integer(data.summary.devices) : "—"}
         />
         <MetricCard
@@ -678,9 +637,7 @@ export function DesktopErrors({
         <IssueFilters
           input={input}
           filter={filter}
-          service={service}
           showAccounts={showAccounts}
-          brand={project.brand}
           accountSearch={
             !readOnly &&
             showAccounts && (
@@ -707,7 +664,7 @@ export function DesktopErrors({
             className="chip"
             onClick={() => filter({ ...input, accountRef: undefined })}
           >
-            {t("Account")} · {account.subject}
+            {t("Account")} · {accountLabel(account)}
             <X size={14} />
           </button>
         )}
@@ -736,7 +693,7 @@ export function DesktopErrors({
                         {t("Events")}
                         {showAccounts && <div>{t("Anonymous / associated")}</div>}
                       </th>
-                      <th className="numeric">{t(instances)}</th>
+                      <th className="numeric">{t("Affected devices")}</th>
                       {showAccounts && (
                         <th className="numeric">{t("Affected accounts")}</th>
                       )}
@@ -758,7 +715,6 @@ export function DesktopErrors({
                         <td>
                           {row.version} · {t(hosts[row.host])}
                           <div className="muted-cell">
-                            {service ? "" : row.brand + " · "}
                             {systems[row.os] || row.os}
                           </div>
                         </td>
@@ -853,7 +809,7 @@ export function DesktopErrors({
           {issue && detail.data && (
             <>
               <h3>
-                {service ? t("Service") : issue.brand} · {issue.module}{" "}
+                {issue.module}{" "}
                 · {issue.code}
               </h3>
               <div className="muted-cell">
@@ -928,7 +884,7 @@ export function DesktopErrors({
                               }}
                             >
                               <span>
-                                <strong>{a.subject}</strong>
+                                <strong>{accountLabel(a)}</strong>
                               </span>
                               <span>
                                 {integer(a.events)} {t("Events")} ·{" "}
@@ -982,6 +938,7 @@ export function DesktopErrors({
               {detail.data.events.map((event, index) => (
                 <EventDetails
                   key={event.eventId}
+                  project={project.id}
                   event={event}
                   first={index === 0}
                 />

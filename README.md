@@ -1,6 +1,6 @@
 # Error Hub 管理网页
 
-按项目查看异常、筛选匿名事件和关联账号的事件、追踪版本回归和每日趋势。管理员可在详情中查看受影响账号，并按账号筛选。账号标识由客户端提供，仅用于排查异常，不能证明用户身份。
+按项目查看异常、筛选匿名事件和关联账号的事件、追踪版本回归和每日趋势。项目固定为 desktop、webclient、platform 和 mobile。仅管理员可按用户 ID 或部分姓名搜索，在详情中查看账号、次数、最后发生时间和事件当时的姓名。mobile 始终匿名。账号标识由客户端提供，仅用于排查异常，不能证明用户身份。
 
 [服务端](https://github.com/linlay/error-hub-server) · [接口文档](https://github.com/linlay/error-hub-server/blob/main/plans/02-api.md) · [桌面预览](https://github.com/linlay/error-hub-server/blob/main/plans/preview.png) · [手机预览](https://github.com/linlay/error-hub-server/blob/main/plans/preview-mobile.png)
 

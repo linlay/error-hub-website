@@ -1,7 +1,5 @@
 import { useState, type FormEvent } from "react";
 import {
-  Monitor,
-  Server,
   Plus,
   PauseCircle,
   PlayCircle,
@@ -9,11 +7,10 @@ import {
   RefreshCw,
   UserMinus,
   ChevronRight,
-  KeyRound,
   Code2,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { APIError, request } from "./api";
+import { request } from "./api";
 import { useI18n } from "./i18n";
 import {
   CopyValueButton,
@@ -26,7 +23,6 @@ import {
 } from "./components";
 import { canAssociate, type Project, type User } from "./types";
 
-type Connection = { project: Project; token: string };
 const formValues = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -34,80 +30,6 @@ const formValues = (e: FormEvent<HTMLFormElement>) => {
     string
   >;
 };
-export function CreateProject({
-  close,
-  created,
-}: {
-  close: () => void;
-  created: (c: Connection) => void;
-}) {
-  const { t } = useI18n();
-  const [kind, setKind] = useState("client");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    const v = formValues(e);
-    setBusy(true);
-    try {
-      created(
-        await request<Connection>("/admin/projects", "POST", {
-          ...v,
-          kind,
-        }),
-      );
-    } catch (e) {
-      setError(
-        e instanceof APIError && e.status === 409
-          ? "Brand, name and environment already in use."
-          : "Request failed",
-      );
-      setBusy(false);
-    }
-  }
-  return (
-    <ManagementDialog title="New project" onClose={close} busy={busy}>
-      <form onSubmit={submit}>
-        <label>
-          {t("Name")}
-          <input
-            required
-            maxLength={48}
-            name="name"
-            placeholder={kind === "client" ? "zenmind-desktop" : "api-server"}
-            autoFocus
-          />
-        </label>
-        {kind === "client" && (
-          <label>
-            {t("Brand")}
-            <input name="brand" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" />
-          </label>
-        )}
-        <label>
-          {t("Environment")}
-          <input
-            name="environment"
-            defaultValue="production"
-            pattern="[a-z0-9][a-z0-9_\-]{0,31}"
-            required
-          />
-          <small>{t("Use a short lowercase environment name.")}</small>
-        </label>
-        <label>
-          {t("Type")}
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="client">{t("Client")}</option>
-            <option value="service">{t("Service")}</option>
-          </select>
-        </label>
-        {error && <div role="alert">{t(error)}</div>}
-        <button className="primary" disabled={busy}>
-          {t("Create project")}
-        </button>
-      </form>
-    </ManagementDialog>
-  );
-}
 function CodeLine({ label, value }: { label: string; value: string }) {
   const { t } = useI18n();
   return (
@@ -125,24 +47,21 @@ export function Connect({
   close,
   open,
 }: {
-  item: Connection;
+  item: Project;
   close: () => void;
   open: (id: string) => void;
 }) {
-  const { project: p, token } = item;
+  const p = item;
   const { t } = useI18n();
-  const client = p.kind === "client";
   const url = location.origin + "/api/v1/events";
-  const web = client && p.name === "agent-webclient";
-  const mobile = client && p.name === "zenmind-react-app";
-  const platform = client && p.name === "agent-platform";
-  const named = web || platform || mobile || (client && p.name === "zenmind-desktop");
+  const web = p.id === "webclient";
+  const mobile = p.id === "mobile";
+  const platform = p.id === "platform";
   const payload = {
-    ...(canAssociate(p) ? { userId: "zenmind-user:6" } : {}),
+    ...(canAssociate(p) ? { userId: "example-6", username: "Example" } : {}),
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
     app: {
-      ...(client ? { brand: p.brand } : {}),
       version: "1.0.0",
       buildId:
         web || platform || mobile ? "11111111-2222-4333-8444-555555555555" : "unknown",
@@ -151,9 +70,7 @@ export function Connect({
       ? { host: "mobile", os: "ios", arch: "unknown", process: "react-native" }
       : platform
         ? { host: "desktop", os: "darwin", arch: "arm64", process: "service" }
-        : client
-          ? { host: "desktop", os: "darwin", arch: "arm64", process: web ? "webclient" : "main" }
-          : { host: "server", os: "linux", arch: "amd64", process: "service" },
+        : { host: "desktop", os: "darwin", arch: "arm64", process: web ? "webclient" : "main" },
     error: {
       severity: mobile ? "fatal" : "error",
       type: platform ? "GoError" : "Error",
@@ -166,53 +83,30 @@ export function Connect({
           }
         : mobile
           ? { module: "shell", action: "render", code: "RENDER_FAILED" }
-          : client
-            ? {
-                module: web ? "agent-webclient" : "updates",
-                action: web ? "render" : "verify-package",
-                code: web ? "RENDER_FAILED" : "UPDATE_CHECKSUM_MISMATCH",
-              }
-            : {
-                module: "worker",
-                action: "execute",
-                code: "TASK_FAILED",
-                message: "Queue timeout",
-              }),
+          : {
+              module: web ? "agent-webclient" : "updates",
+              action: web ? "render" : "verify-package",
+              code: web ? "RENDER_FAILED" : "UPDATE_CHECKSUM_MISMATCH",
+            }),
     },
     breadcrumbs: [],
   };
-  const projectHeaders = named
-    ? "-H 'X-Project-Name: " +
-      p.name +
-      "' -H 'X-Environment: " +
-      p.environment +
-      "'"
-    : "-H 'X-Project-ID: " + p.id + "'";
+  const projectHeaders = "-H 'X-Project-ID: " + p.id + "'";
   const example =
-    `curl -i -X POST '${url}' -H 'Content-Type: application/json' ${projectHeaders} -H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' ` +
-    (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
+    `curl -i -X POST '${url}' -H 'Content-Type: application/json' ${projectHeaders} -H 'X-Device-ID: 00000000000000000000000000000002' ` +
     "--data-binary '" +
     JSON.stringify(payload) +
     "'";
   return (
     <ManagementDialog title="Connect" onClose={close}>
-      <h3>
-        {p.brand && p.brand + " · "}{p.name} · {p.environment}
-      </h3>
-      {!!token && (
-        <div className="secret">
-          <CodeLine label={t("New token, visible only once")} value={token} />
-        </div>
-      )}
+      <h3>{p.name}</h3>
       <CodeLine label={t("Collector URL")} value={url} />
-      {!named && <CodeLine label="X-Project-ID" value={p.id} />}
+      <CodeLine label="X-Project-ID" value={p.id} />
       <p>
         {t(
           canAssociate(p)
-            ? "Optional userId is supplied by the client for diagnostics only. It does not authenticate the user. Send no cookies or credentials."
-            : client
-              ? "Send anonymous events without cookies or credentials."
-              : "Use a service token in the Authorization header.",
+            ? "Optional userId and username are supplied by the client for diagnostics only. They do not authenticate the user. Send no cookies or credentials."
+            : "Send anonymous events without cookies or credentials.",
         )}
       </p>
       <CodeLine label={t("Connection example")} value={example} />
@@ -242,7 +136,7 @@ export function Projects({
 }: {
   projects: Project[];
   refresh: () => void;
-  connect: (c: Connection) => void;
+  connect: (p: Project) => void;
   open: (id: string) => void;
 }) {
   const { t } = useI18n();
@@ -250,13 +144,8 @@ export function Projects({
   const [busy, setBusy] = useState(false);
   async function update(
     p: Project,
-    changes: { enabled?: boolean; rotate?: boolean },
+    changes: { enabled: boolean },
   ) {
-    if (
-      changes.rotate &&
-      !confirm(t("Rotate and invalidate the previous token?"))
-    )
-      return;
     if (
       changes.enabled === false &&
       !confirm(t("Pause collection for this project?"))
@@ -265,12 +154,11 @@ export function Projects({
     setBusy(true);
     setError("");
     try {
-      const updated = await request<Connection>(
+      await request(
         "/admin/projects/" + p.id,
         "PUT",
         changes,
       );
-      if (updated.token) connect(updated);
       refresh();
     } catch (e) {
       setError("Request failed");
@@ -279,7 +167,7 @@ export function Projects({
     }
   }
   const [query, setQuery] = useState("");
-  const visible = projects.filter((p) => matches(query, p.brand, p.name, p.environment));
+  const visible = projects.filter((p) => matches(query, p.name));
   return (
     <section className="panel list-panel">
       <header>
@@ -299,8 +187,6 @@ export function Projects({
             <thead>
               <tr>
                 <th>{t("Project")}</th>
-                <th>{t("Environment")}</th>
-                <th>{t("Type")}</th>
                 <th className="center">{t("Status")}</th>
                 <th className="center">{t("Collection settings")}</th>
                 <th>{t("Actions")}</th>
@@ -310,45 +196,19 @@ export function Projects({
               {visible.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <strong className="wrap">{p.brand && p.brand + " · "}{p.name}</strong>
-                  </td>
-                  <td>{p.environment}</td>
-                  <td>
-                    <span className="source">
-                      {p.kind === "service" ? (
-                        <>
-                          <Server size={16} />
-                          {t("Service")}
-                        </>
-                      ) : (
-                        <>
-                          <Monitor size={16} />
-                          {t("Client")}
-                        </>
-                      )}
-                    </span>
+                    <strong className="wrap">{p.name}</strong>
                   </td>
                   <td className="center">
                     <StatusPill label={p.enabled ? "Enabled" : "Paused"} />
                   </td>
                   <td className="center">
-                    {p.kind === "service" ? (
-                      <button
-                        disabled={busy}
-                        onClick={() => update(p, { rotate: true })}
-                      >
-                        <KeyRound size={15} />
-                        {t("Rotate token")}
-                      </button>
-                    ) : (
-                      <span className="muted-cell">{t(canAssociate(p) ? "Anonymous / associated" : "Anonymous")}</span>
-                    )}
+                    <span className="muted-cell">{t(canAssociate(p) ? "Anonymous / associated" : "Anonymous")}</span>
                   </td>
                   <td>
                     <div className="actions">
                       <IconButton
                         label={t("Connect")}
-                        onClick={() => connect({ project: p, token: "" })}
+                        onClick={() => connect(p)}
                       >
                         <Code2 size={16} />
                       </IconButton>
@@ -439,9 +299,7 @@ export function Members({
       matches(
         query,
         user.username,
-        project?.brand ?? "",
         project?.name ?? "",
-        project?.environment ?? "",
       ),
     );
   return (
@@ -470,7 +328,6 @@ export function Members({
                 <tr>
                   <th>{t("Username")}</th>
                   <th>{t("Project")}</th>
-                  <th>{t("Environment")}</th>
                   <th>{t("Actions")}</th>
                 </tr>
               </thead>
@@ -481,9 +338,8 @@ export function Members({
                       <strong className="wrap">{user.username}</strong>
                     </td>
                     <td>
-                      <span className="wrap">{project?.brand && project.brand + " · "}{project?.name ?? "—"}</span>
+                      <span className="wrap">{project?.name ?? "—"}</span>
                     </td>
-                    <td>{project?.environment ?? "—"}</td>
                     <td>
                       <IconButton
                         label={t("Revoke")}
@@ -526,7 +382,7 @@ export function Members({
               <select name="project">
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.brand && p.brand + " · "}{p.name} · {p.environment}
+                    {p.name}
                   </option>
                 ))}
               </select>

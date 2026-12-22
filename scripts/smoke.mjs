@@ -103,22 +103,16 @@ try {
   await page.locator('html[data-theme="light"]').waitFor();
   await page.keyboard.press("Escape");
   await login("admin", secret);
-  await button("新建项目").waitFor();
-  await capture("start");
-  await button("新建项目").click();
+  await button("接入说明").click();
   const dialog = page.getByRole("dialog");
-  await dialog.locator("[name=name]").fill("zenmind-desktop");
-  await dialog.locator("[name=brand]").fill("zenmind");
-
-  await button("创建项目").click();
   await dialog.getByText("上报地址", { exact: true }).waitFor();
-  const [p] = await (await api.get(url + "/admin/projects")).json();
-  assert.equal(p.kind, "client");
+  const projects = await (await api.get(url + "/admin/projects")).json();
+  assert.deepEqual(projects.map(p => p.id), ["desktop", "mobile", "platform", "webclient"]);
+  const [p] = projects;
   const sample = {
     eventId: "1".repeat(32),
     deviceId: "a".repeat(32),
     occurredAt: Date.now() - 5000,
-    brand: "zenmind",
     version: "1.2.3",
     buildId: "unknown",
     os: "darwin",
@@ -136,7 +130,6 @@ try {
     const {
       eventId,
       occurredAt,
-      brand,
       version,
       buildId,
       arch,
@@ -154,15 +147,14 @@ try {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "X-Project-Name": p.name,
-        "X-Environment": p.environment,
+        "X-Project-ID": p.id,
         "X-Device-ID": data.deviceId,
       },
       body: JSON.stringify({
-        ...(associated ? { userId: "synthetic-account" } : {}),
+        ...(associated ? { userId: "synthetic-account", username: "测试姓名" } : {}),
         eventId,
         occurredAt,
-        app: { brand, version, buildId },
+        app: { version, buildId },
         runtime: { host: "desktop", arch, os, process },
         error: { module, action, code, severity, type: errorType, frames },
         breadcrumbs,
@@ -203,7 +195,7 @@ try {
     () => document.querySelector(".metric strong")?.innerText === "14",
   );
   await button("更多筛选").click();
-  await page.getByLabel("搜索账号").fill("synthetic-account");
+  await page.getByLabel("搜索用户 ID 或姓名").fill("试姓");
   await page.locator(".account-matches button").click();
   await page.waitForFunction(
     () => document.querySelector(".metric strong")?.innerText === "1",
@@ -311,9 +303,7 @@ try {
   await capture("trend");
   await button("关闭").click();
   await button("更多筛选").click();
-  await page.getByLabel("全部品牌").selectOption("zenmind");
   await button("更多筛选").click();
-  await button("移除筛选 · 品牌 · zenmind").click();
   await page.locator("tbody tr").nth(19).waitFor();
   await button("账号设置").click();
   await capture("preferences");
@@ -408,31 +398,14 @@ try {
   await button("Open navigation").click();
   await button("Projects").click();
   await capture("projects-mobile");
-  await button("New project").click();
-  await dialog.locator("[name=name]").fill("Example API");
-  await dialog.getByRole("combobox").selectOption("service");
-  await button("Create project").click();
-  await dialog.locator(".secret code").waitFor();
-  const token = await dialog.locator(".secret code").innerText();
-  assert.ok(token.startsWith("ehs_"));
-  await dialog
-    .getByRole("button", { name: "Go to issues", exact: true })
-    .click();
-  await page.getByText("Waiting for the first event").waitFor();
-  assert.equal(
-    await page
-      .locator("body")
-      .innerText()
-      .then((s) => s.includes(token)),
-    false,
-  );
+  assert.equal(await button("New project").count(), 0);
   await button("Account settings").click();
   await button("Language").click();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1366, height: 860 });
   await button("项目管理").click();
   await capture("projects");
-  await page.getByLabel("搜索项目或环境").fill("example");
+  await page.getByLabel("搜索项目").fill("mobile");
   assert.equal(await page.locator("tbody tr").count(), 1);
   await button("暂停接收").click();
   await button("恢复接收").waitFor();
@@ -485,7 +458,7 @@ try {
   await button("登录").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS · Embedded UI + real API: login, projects, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, token, read-only access, password change, logout",
+    "PASS · Embedded UI + real API: login, projects, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, read-only access, password change, logout",
   );
 } catch (error) {
   if (page)
