@@ -58,7 +58,7 @@ export function CreateProject({
     } catch (e) {
       setError(
         e instanceof APIError && e.status === 409
-          ? "Name and environment already in use."
+          ? "Brand, name and environment already in use."
           : "Request failed",
       );
       setBusy(false);
@@ -77,6 +77,12 @@ export function CreateProject({
             autoFocus
           />
         </label>
+        {kind === "client" && (
+          <label>
+            {t("Brand")}
+            <input name="brand" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" />
+          </label>
+        )}
         <label>
           {t("Environment")}
           <input
@@ -127,34 +133,62 @@ export function Connect({
   const { t } = useI18n();
   const client = p.kind === "client";
   const url = location.origin + "/api/v1/events";
+  const web = client && p.name === "agent-webclient";
+  const mobile = client && p.name === "zenmind-react-app";
+  const platform = client && p.name === "agent-platform";
+  const anonymous = web || platform || mobile || (client && p.name === "zenmind-desktop");
   const payload = {
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
-    app: { version: "1.0.0", buildId: "unknown" },
-    runtime: client
-      ? { host: "desktop", os: "darwin", arch: "arm64", process: "main" }
-      : { host: "server", os: "linux", arch: "amd64", process: "service" },
+    app: {
+      ...(client ? { brand: p.brand } : {}),
+      version: "1.0.0",
+      buildId:
+        web || platform || mobile ? "11111111-2222-4333-8444-555555555555" : "unknown",
+    },
+    runtime: mobile
+      ? { host: "mobile", os: "ios", arch: "unknown", process: "react-native" }
+      : platform
+        ? { host: "desktop", os: "darwin", arch: "arm64", process: "service" }
+        : client
+          ? { host: "desktop", os: "darwin", arch: "arm64", process: web ? "webclient" : "main" }
+          : { host: "server", os: "linux", arch: "amd64", process: "service" },
     error: {
-      severity: "error",
-      type: "Error",
+      severity: mobile ? "fatal" : "error",
+      type: platform ? "GoError" : "Error",
       frames: [],
-      ...(client
+      ...(platform
         ? {
-            module: "updates",
-            action: "verify-package",
-            code: "UPDATE_CHECKSUM_MISMATCH",
+            module: "agent-platform",
+            action: "persist-run",
+            code: "RUN_PERSIST_FAILED",
           }
-        : {
-            module: "worker",
-            action: "execute",
-            code: "TASK_FAILED",
-            message: "Queue timeout",
-          }),
+        : mobile
+          ? { module: "shell", action: "render", code: "RENDER_FAILED" }
+          : client
+            ? {
+                module: web ? "agent-webclient" : "updates",
+                action: web ? "render" : "verify-package",
+                code: web ? "RENDER_FAILED" : "UPDATE_CHECKSUM_MISMATCH",
+              }
+            : {
+                module: "worker",
+                action: "execute",
+                code: "TASK_FAILED",
+                message: "Queue timeout",
+              }),
     },
     breadcrumbs: [],
   };
+  const projectHeaders = anonymous
+    ? "-H 'X-Project-Name: " +
+      p.name +
+      "' -H 'X-Environment: " +
+      p.environment +
+      "'"
+    : "-H 'X-Project-ID: " + p.id + "'";
   const example =
-    `curl -i -X POST '${url}' -H 'Content-Type: application/json' -H 'X-Project-ID: ${p.id}' -H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' ` +
+    `curl -i -X POST '${url}' -H 'Content-Type: application/json' ${projectHeaders} -H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' ` +
     (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
     "--data-binary '" +
     JSON.stringify(payload) +
@@ -162,7 +196,7 @@ export function Connect({
   return (
     <ManagementDialog title="Connect" onClose={close}>
       <h3>
-        {p.name} · {p.environment}
+        {p.brand && p.brand + " · "}{p.name} · {p.environment}
       </h3>
       {!!token && (
         <div className="secret">
@@ -173,9 +207,11 @@ export function Connect({
       <CodeLine label="X-Project-ID" value={p.id} />
       <p>
         {t(
-          client
-            ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
-            : "Use a service token in the Authorization header.",
+          anonymous
+            ? "Send anonymous events without cookies or credentials."
+            : client
+              ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
+              : "Use a service token in the Authorization header.",
         )}
       </p>
       <CodeLine label={t("Connection example")} value={example} />
@@ -242,7 +278,7 @@ export function Projects({
     }
   }
   const [query, setQuery] = useState("");
-  const visible = projects.filter((p) => matches(query, p.name, p.environment));
+  const visible = projects.filter((p) => matches(query, p.brand, p.name, p.environment));
   return (
     <section className="panel list-panel">
       <header>
@@ -273,7 +309,7 @@ export function Projects({
               {visible.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <strong className="wrap">{p.name}</strong>
+                    <strong className="wrap">{p.brand && p.brand + " · "}{p.name}</strong>
                   </td>
                   <td>{p.environment}</td>
                   <td>
@@ -402,6 +438,7 @@ export function Members({
       matches(
         query,
         user.username,
+        project?.brand ?? "",
         project?.name ?? "",
         project?.environment ?? "",
       ),
@@ -443,7 +480,7 @@ export function Members({
                       <strong className="wrap">{user.username}</strong>
                     </td>
                     <td>
-                      <span className="wrap">{project?.name ?? "—"}</span>
+                      <span className="wrap">{project?.brand && project.brand + " · "}{project?.name ?? "—"}</span>
                     </td>
                     <td>{project?.environment ?? "—"}</td>
                     <td>
@@ -488,7 +525,7 @@ export function Members({
               <select name="project">
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} · {p.environment}
+                    {p.brand && p.brand + " · "}{p.name} · {p.environment}
                   </option>
                 ))}
               </select>
