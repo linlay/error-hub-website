@@ -337,7 +337,6 @@ td .check { width: fit-content; margin-inline: auto; }
 .pinned-table td:last-child { z-index: 1; }
 .pinned-table th:last-child { z-index: 3; }
 td .wrap { display: block; white-space: normal; overflow-wrap: anywhere; min-width: 140px; max-width: 320px; }
-.source { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; }
 .pagination {
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -401,7 +400,7 @@ form label :is(input,select) { font-size: 13px; color: var(--color-text); font-w
 form small { font-weight: 400; }
 .dialog-content .primary { align-self: flex-end; }
 .dialog:has(.snippet) { width: 640px; }
-.secret h4, .notice { color: var(--color-warning); }
+.notice { color: var(--color-warning); }
 .snippet {
   display: flex;
   align-items: flex-start;
@@ -412,7 +411,6 @@ form small { font-weight: 400; }
   margin-top: 6px;
   border-radius: 6px;
 }
-.secret .snippet { background: color-mix(in srgb, var(--color-warning) 10%,transparent); }
 .snippet code { min-width: 0; margin-block: 4px; }
 button.copy { background: transparent; color: var(--color-text-soft); }
 
