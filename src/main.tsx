@@ -23,7 +23,7 @@ import {
 import { api, request, APIError } from "./api";
 import { Language, useI18n } from "./i18n";
 import { QueryFeedback } from "./components";
-import type { User, Project } from "./types";
+import { canAssociate, type User, type Project } from "./types";
 import {
   CreateProject,
   Connect,
@@ -349,7 +349,7 @@ function Console({
                 <Daily
                   key={project.id}
                   id={project.id}
-                  client={project.kind === "client"}
+                  showAccounts={canAssociate(project)}
                 />
               )}
               {admin && tab === 2 && (

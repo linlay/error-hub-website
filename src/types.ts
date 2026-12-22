@@ -8,7 +8,7 @@ export type DesktopErrorFilters = Partial<
     | "os"
     | "host"
     | "accountRef"
-    | "authMode"
+    | "attribution"
     | "severity"
     | "status"
     | "eventId",
@@ -36,7 +36,7 @@ export type DesktopIssue = DesktopFailure & {
   events: number;
   devices: number;
   accounts: number;
-  authenticated: number;
+  associated: number;
 };
 
 export type DesktopErrorPage = {
@@ -48,7 +48,7 @@ export type DesktopErrorPage = {
     events: number;
     devices: number;
     accounts: number;
-    authenticated: number;
+    associated: number;
     issues: number;
     fatal: number;
   };
@@ -56,7 +56,7 @@ export type DesktopErrorPage = {
 };
 
 export type DesktopErrorEvent = DesktopFailure & {
-  authMode: "anonymous" | "authenticated" | "service";
+  attribution: "anonymous" | "associated" | "service";
   account?: ReportAccount;
   hostVersion?: string;
   eventId: string;
@@ -95,8 +95,13 @@ export type Day = {
   day: string;
   total: number;
   fatal: number;
-  authenticated: number;
-  authenticatedFatal: number;
+  associated: number;
+  associatedFatal: number;
 };
 
-export type ReportAccount = { ref: string; subject: string; name?: string };
+export type ReportAccount = { ref: string; subject: string };
+
+export function canAssociate(p: Project) {
+  return p.kind === "client" && p.brand === "zenmind" &&
+    ["zenmind-desktop", "agent-webclient", "agent-platform"].includes(p.name);
+}
