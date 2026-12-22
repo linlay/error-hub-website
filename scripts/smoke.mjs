@@ -3,26 +3,18 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, access, writeFile } from "node:fs/promises";
-import { randomBytes, generateKeyPairSync, sign } from "node:crypto";
+import { mkdtemp, rm, mkdir, access } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const data = await mkdtemp(path.join(tmpdir(), "error-hub-smoke-"));
 const secret = randomBytes(18).toString("hex");
-const { privateKey, publicKey } = generateKeyPairSync("rsa", {
-  modulusLength: 2048,
-});
-const keyFile = path.join(data, "synthetic-public.pem");
-await writeFile(keyFile, publicKey.export({ type: "spki", format: "pem" }));
 const exe = fileURLToPath(new URL("../../error-hub-server/bin/error-hub", import.meta.url));
 const server = spawn(exe, [], {
   env: {
     ...process.env,
-    ERROR_HUB_SSO_ISSUER: "https://identity.invalid",
-    ERROR_HUB_SSO_AUDIENCE: "error-hub",
-    ERROR_HUB_SSO_PUBLIC_KEY: keyFile,
     ADDR: "127.0.0.1:0",
     DATA_DIR: data,
     INITIAL_ADMIN_PASSWORD: secret,
@@ -115,7 +107,7 @@ try {
   await capture("start");
   await button("新建项目").click();
   const dialog = page.getByRole("dialog");
-  await dialog.locator("[name=name]").fill("Desktop");
+  await dialog.locator("[name=name]").fill("zenmind-desktop");
   await dialog.locator("[name=brand]").fill("zenmind");
 
   await button("创建项目").click();
@@ -140,27 +132,7 @@ try {
     frames: [{ file: "dist-electron/main/index.js", line: 1, column: 238 }],
     breadcrumbs: ["check-update", "verify-package"],
   };
-  const encode = (value) =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const content =
-    encode({ alg: "RS256", typ: "at+jwt" }) +
-    "." +
-    encode({
-      iss: "https://identity.invalid",
-      sub: "synthetic-account",
-      aud: "error-hub",
-      name: "Example Test",
-      scope: "errors:write",
-      project_id: p.id,
-      exp: now + 600,
-      iat: now,
-    });
-  const access =
-    content +
-    "." +
-    sign("sha256", Buffer.from(content), privateKey).toString("base64url");
-  const send = async (data, authenticated = false) => {
+  const send = async (data, associated = false) => {
     const {
       eventId,
       occurredAt,
@@ -182,12 +154,12 @@ try {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "X-Project-ID": p.id,
+        "X-Project-Name": p.name,
+        "X-Environment": p.environment,
         "X-Device-ID": data.deviceId,
-        ...(authenticated ? { Authorization: "Bearer " + access } : {}),
       },
       body: JSON.stringify({
-        requireAuth: authenticated,
+        ...(associated ? { userId: "synthetic-account" } : {}),
         eventId,
         occurredAt,
         app: { brand, version, buildId },
@@ -214,16 +186,16 @@ try {
   await page.getByText("UPDATE_CHECKSUM_MISMATCH", { exact: true }).waitFor();
   await checkOverflow();
   assert.equal(await page.locator(".metric strong").first().innerText(), "14");
-  await page.getByLabel("全部上报身份").selectOption("authenticated");
+  await page.getByLabel("全部上报").selectOption("associated");
   await page.waitForFunction(
     () => document.querySelector(".metric strong")?.innerText === "1",
   );
   await button("查看详情").click();
-  await dialog.locator(".impact-row").getByText("Example Test").click();
+  await dialog.locator(".impact-row").getByText("synthetic-account").click();
   await page
     .locator(".chip")
-    .getByText(/Example Test/)
-    .or(page.locator(".chip").filter({ hasText: "Example Test" }))
+    .getByText(/synthetic-account/)
+    .or(page.locator(".chip").filter({ hasText: "synthetic-account" }))
     .first()
     .waitFor();
   await button("重置").click();
@@ -497,7 +469,7 @@ try {
     .waitFor();
   assert.equal(await button("已解决").count(), 0);
   assert.equal(
-    await dialog.getByText(/synthetic-account|Example Test/).count(),
+    await dialog.getByText(/synthetic-account/).count(),
     0,
   );
   await button("关闭").click();

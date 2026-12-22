@@ -24,7 +24,7 @@ import {
   IconButton,
   SearchField,
 } from "./components";
-import type { Project, User } from "./types";
+import { canAssociate, type Project, type User } from "./types";
 
 type Connection = { project: Project; token: string };
 const formValues = (e: FormEvent<HTMLFormElement>) => {
@@ -73,7 +73,7 @@ export function CreateProject({
             required
             maxLength={48}
             name="name"
-            placeholder={kind === "client" ? "Desktop" : "api-server"}
+            placeholder={kind === "client" ? "zenmind-desktop" : "api-server"}
             autoFocus
           />
         </label>
@@ -136,8 +136,9 @@ export function Connect({
   const web = client && p.name === "agent-webclient";
   const mobile = client && p.name === "zenmind-react-app";
   const platform = client && p.name === "agent-platform";
-  const anonymous = web || platform || mobile || (client && p.name === "zenmind-desktop");
+  const named = web || platform || mobile || (client && p.name === "zenmind-desktop");
   const payload = {
+    ...(canAssociate(p) ? { userId: "zenmind-user:6" } : {}),
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
     app: {
@@ -180,7 +181,7 @@ export function Connect({
     },
     breadcrumbs: [],
   };
-  const projectHeaders = anonymous
+  const projectHeaders = named
     ? "-H 'X-Project-Name: " +
       p.name +
       "' -H 'X-Environment: " +
@@ -204,13 +205,13 @@ export function Connect({
         </div>
       )}
       <CodeLine label={t("Collector URL")} value={url} />
-      <CodeLine label="X-Project-ID" value={p.id} />
+      {!named && <CodeLine label="X-Project-ID" value={p.id} />}
       <p>
         {t(
-          anonymous
-            ? "Send anonymous events without cookies or credentials."
+          canAssociate(p)
+            ? "Optional userId is supplied by the client for diagnostics only. It does not authenticate the user. Send no cookies or credentials."
             : client
-              ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
+              ? "Send anonymous events without cookies or credentials."
               : "Use a service token in the Authorization header.",
         )}
       </p>
@@ -340,7 +341,7 @@ export function Projects({
                         {t("Rotate token")}
                       </button>
                     ) : (
-                      <span className="muted-cell">{t("Anonymous / SSO")}</span>
+                      <span className="muted-cell">{t(canAssociate(p) ? "Anonymous / associated" : "Anonymous")}</span>
                     )}
                   </td>
                   <td>
