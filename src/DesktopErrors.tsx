@@ -478,29 +478,12 @@ function EventDetails({
       {event.frames.length ? (
         <ol>
           {event.frames.map((frame, i) => {
-            const mapped =
-              typeof frame.sourceFile === "string" &&
-              frame.sourceFile &&
-              [frame.sourceLine, frame.sourceColumn].every(
-                (n) => n && Number.isSafeInteger(n) && n > 0,
-              );
+            const go = event.errorType === "GoError" || event.errorType === "GoPanic";
             return (
               <li key={i}>
-                {mapped && (
-                  <code>
-                    {t("Source location")} · {frame.sourceFile}:
-                    {frame.sourceLine}:{frame.sourceColumn}
-                  </code>
-                )}
-                <code className={mapped ? "muted-cell" : ""}>
-                  {t(
-                    event.authMode === "service"
-                      ? "File"
-                      : mapped
-                        ? "Bundle"
-                        : "Unmapped",
-                  )}{" "}
-                  · {frame.file}:{frame.line}:{frame.column}
+                <code>
+                  {t(go || event.authMode === "service" ? "File" : "Bundle")} · {frame.file}:{frame.line}
+                  {!go && ":" + frame.column}
                 </code>
               </li>
             );

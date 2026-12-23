@@ -71,9 +71,6 @@ export type DesktopErrorEvent = DesktopFailure & {
     file: string;
     line: number;
     column: number;
-    sourceFile?: string;
-    sourceLine?: number;
-    sourceColumn?: number;
   }[];
 };
 export type Project = {

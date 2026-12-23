@@ -35,7 +35,6 @@ const server = spawn(exe, [], {
     DATA_DIR: data,
     PROJECTS_FILE: fixture,
     INITIAL_ADMIN_PASSWORD: secret,
-    TELEMETRY_MAPS_DIR: "",
     COOKIE_SECURE: "false",
     TRUSTED_PROXIES: "",
     TELEMETRY_ALLOWED_HOSTS: "",
@@ -176,8 +175,7 @@ try {
       sub: "synthetic-account",
       aud: "error-hub",
       name: "Example Test",
-      scope: "errors:write",
-      project_id: p.id,
+      scope: "telemetry",
       exp: now + 600,
       iat: now,
     });
@@ -212,7 +210,7 @@ try {
         eventId,
         occurredAt,
         version, arch, os,
-        ...(authenticated ? {deploymentMode:"desktop_bundled"} : {}),
+        deploymentMode:"desktop_bundled",process:"main",buildId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         error: { module, action, code, severity, type: errorType, frames },
       }),
     });
@@ -517,7 +515,7 @@ try {
   for (const [name, body, want] of [["profile",profile,204],["feedback",feedback,201]]) {
     const res = await fetch(url + "/api/v1/" + name,{
       method:"POST",headers:{"Content-Type":"application/json",...headers,
-      ...(name==="profile"?{"X-Device-ID":sample.deviceId}:{})},body:JSON.stringify(body)
+      "X-Device-ID":sample.deviceId},body:JSON.stringify(body)
     });
     assert.equal(res.status,want);
   }

@@ -34,6 +34,7 @@ type Summary = {
   architectures: Bin[];
   channels: Bin[];
   components: Bin[];
+  hardware: Bin[];
 };
 type ProjectProps = { id: string };
 const modes = ["desktop_bundled", "standalone_linux", "browser", "mobile"];
@@ -49,6 +50,15 @@ export const systems: Record<string, string> = {
   linux: "Linux",
   ios: "iOS",
   android: "Android",
+};
+const hardware: Record<string, string> = {
+  manufacturer: "Manufacturer",
+  model: "Device model",
+  cpuModel: "CPU model",
+  cpuCores: "Logical cores",
+  gpuModel: "GPU model",
+  memoryGB: "Memory (GB)",
+  diskFreeBucket: "Free disk space",
 };
 const toolGroups = [
   ["Shell", "powershell pwsh zsh bash fish"],
@@ -72,10 +82,12 @@ function Refresh({ refresh, busy }: { refresh: () => void; busy: boolean }) {
 function Distribution({
   title,
   rows,
+  installations,
   total,
 }: {
   title: string;
   rows: Bin[];
+  installations?: number;
   total: number;
 }) {
   const { t } = useI18n();
@@ -83,7 +95,15 @@ function Distribution({
     <section className="panel distribution">
       <header>
         <h3>{t(title)}</h3>
-        <small>{t("Installations")}</small>
+        <small>
+          {installations == null
+            ? t("Installations")
+            : t("Reported by") +
+              " " +
+              integer(total) +
+              " / " +
+              integer(installations)}
+        </small>
       </header>
       {rows.length === 0 ? (
         <EmptyState title="No data yet" />
@@ -422,6 +442,24 @@ export function Environments({ id }: ProjectProps) {
                     total={info.devices}
                   />
                 ))}
+                {Object.entries(hardware).map(([key, title]) => {
+                  const rows = (info.hardware ?? [])
+                    .filter((b) => b.key === key)
+                    .map((b) => ({
+                      ...b,
+                      key: "",
+                      value: b.value === "other" ? t("Other") : b.value,
+                    }));
+                  return (
+                    <Distribution
+                      key={key}
+                      title={title}
+                      rows={rows}
+                      total={rows.reduce((sum, b) => sum + b.devices, 0)}
+                      installations={info.devices}
+                    />
+                  );
+                })}
               </div>
             ) : (
               <section className="panel">
@@ -467,7 +505,7 @@ type Snapshot = {
   osVersion: string;
   arch: string;
   deploymentMode: string;
-  toolchains?: Record<string, string>;
+  hardware?: Record<string, string | number>;
   eventIds?: string[];
 };
 type Detail = Ticket & {
@@ -543,9 +581,9 @@ function FeedbackDetail({
                 ].join(" · ")}
               </p>
               <div className="snapshot-items">
-                {Object.entries(c.toolchains ?? {}).map(([name, version]) => (
+                {Object.entries(c.hardware ?? {}).map(([name, version]) => (
                   <span key={name} className="pill">
-                    {name} {version}
+                    {t(hardware[name])} · {version}
                   </span>
                 ))}
               </div>
@@ -634,6 +672,7 @@ export function Feedback({
     <section className="panel list-panel">
       <header className="telemetry-controls">
         <div className="actions">
+          <input aria-label={t("Account")} placeholder={t("Account")} maxLength={64} value={filters.account || ""} onChange={e=>change("account", e.target.value)} />
           {(
             [
               ["category", "All categories", categoryNames],
