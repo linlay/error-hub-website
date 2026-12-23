@@ -6,8 +6,9 @@ export type DesktopErrorFilters = Partial<
     | "version"
     | "os"
     | "host"
+    | "deploymentMode"
     | "accountRef"
-    | "attribution"
+    | "authMode"
     | "severity"
     | "status"
     | "eventId",
@@ -23,7 +24,7 @@ type DesktopFailure = {
   severity: "warning" | "error" | "fatal";
   version: string;
   os: string;
-  host: string;
+  host?: string;
 };
 
 export type DesktopIssue = DesktopFailure & {
@@ -34,7 +35,7 @@ export type DesktopIssue = DesktopFailure & {
   events: number;
   devices: number;
   accounts: number;
-  associated: number;
+  authenticated: number;
 };
 
 export type DesktopErrorPage = {
@@ -46,7 +47,7 @@ export type DesktopErrorPage = {
     events: number;
     devices: number;
     accounts: number;
-    associated: number;
+    authenticated: number;
     issues: number;
     fatal: number;
   };
@@ -54,14 +55,16 @@ export type DesktopErrorPage = {
 };
 
 export type DesktopErrorEvent = DesktopFailure & {
-  attribution: "anonymous" | "associated";
+  authMode: "anonymous" | "authenticated" | "service";
   account?: ReportAccount;
   hostVersion?: string;
+  deploymentMode?: string;
   eventId: string;
   occurredAt: number;
-  process: string;
+  process?: string;
+  message?: string;
   arch: string;
-  buildId: string;
+  buildId?: string;
 
   breadcrumbs: string[];
   frames: {
@@ -76,7 +79,10 @@ export type DesktopErrorEvent = DesktopFailure & {
 export type Project = {
   id: string;
   name: string;
+  environment: string;
+  kind: "client" | "service";
   enabled: boolean;
+  tokenPending?: boolean;
 };
 export type User = { username: string; project: string };
 export type Change = {
@@ -89,12 +95,8 @@ export type Day = {
   day: string;
   total: number;
   fatal: number;
-  associated: number;
-  associatedFatal: number;
+  authenticated: number;
+  authenticatedFatal: number;
 };
 
-export type ReportAccount = { ref: string; userId: string; username?: string };
-
-export function canAssociate(p: Project) {
-  return p.id !== "mobile";
-}
+export type ReportAccount = { ref: string; subject: string; name?: string };

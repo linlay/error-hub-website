@@ -1,4 +1,4 @@
-/* Transit Hub glass palette. Materials and appearance are independent. */
+/* Materials and appearance are independent. */
 :root {
   color-scheme: light;
   --color-bg: #f5f7f9;
@@ -24,7 +24,7 @@
   --glass-blur: blur(20px) saturate(115%);
   --glass-field: rgba(255,255,255,.55);
   --glass-hover: rgba(255,255,255,.80);
-  --brand: linear-gradient(160deg,#379eff,#006ae6);
+  --app-mark: linear-gradient(160deg,#379eff,#006ae6);
   --shadow-panel: inset 0 1px 0 var(--glass-highlight), 0 8px 32px rgba(39,63,108,.06), 0 1px 3px rgba(39,63,108,.04);
   --shadow-menu: inset 0 1px 0 var(--glass-highlight), 0 16px 44px rgba(39,63,108,.16);
   --shadow-dialog: inset 0 1px 0 var(--glass-highlight), 0 32px 96px rgba(24,43,78,.22);
@@ -61,7 +61,7 @@
   --glass-highlight: rgba(223,236,255,.10);
   --glass-field: rgba(14,24,39,.38);
   --glass-hover: rgba(129,165,215,.16);
-  --brand: linear-gradient(160deg,#278cf1,#0864cf);
+  --app-mark: linear-gradient(160deg,#278cf1,#0864cf);
   --shadow-panel: inset 0 1px 0 var(--glass-highlight), 0 8px 32px rgba(0,0,0,.14);
   --shadow-menu: inset 0 1px 0 var(--glass-highlight), 0 16px 44px rgba(0,0,0,.36);
   --shadow-dialog: inset 0 1px 0 var(--glass-highlight), 0 32px 96px rgba(0,0,0,.46);
@@ -91,7 +91,7 @@
   --color-primary-hover: color-mix(in srgb, var(--color-primary) 17%, transparent);
   --sidebar-bg: var(--color-bg);
   --topbar-bg: var(--color-table);
-  --brand: var(--color-text);
+  --app-mark: var(--color-text);
   --panel-radius: 8px;
   --shadow-panel: none;
 }
@@ -112,7 +112,7 @@
   --color-primary: light-dark(#874722,#ffbd87);
   --nav-texture: url("./assets/paper.svg");
   --background: var(--nav-texture) repeat fixed;
-  --brand: light-dark(#93512e,#ffc191);
+  --app-mark: light-dark(#93512e,#ffc191);
 }
 :root[data-background="blueprint"] {
   --color-bg: light-dark(#e2effb,#0c1936);
@@ -123,9 +123,9 @@
   --background: linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0 / 16px 16px,
     linear-gradient(var(--grid) 1px,transparent 1px) 0 0 / 16px 16px;
   --header-rule: 1px solid var(--color-primary);
-  --brand: var(--color-primary);
+  --app-mark: var(--color-primary);
 }
-:root[data-theme="dark"]:not([data-background="glass"]) .brand-mark {color: var(--color-bg)}
+:root[data-theme="dark"]:not([data-background="glass"]) .app-mark {color: var(--color-bg)}
 
 * {
   box-sizing: border-box;

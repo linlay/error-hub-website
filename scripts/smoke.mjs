@@ -3,24 +3,42 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, access } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { readFile, mkdtemp, rm, mkdir, access, writeFile } from "node:fs/promises";
+import { randomBytes, generateKeyPairSync, sign } from "node:crypto";
+import { verifyRollout } from "../../error-hub-server/contracts/v1/verify-rollout.mjs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const data = await mkdtemp(path.join(tmpdir(), "error-hub-smoke-"));
 const secret = randomBytes(18).toString("hex");
-const exe = fileURLToPath(new URL("../../error-hub-server/bin/error-hub", import.meta.url));
+const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+});
+const keyFile = path.join(data, "synthetic-public.pem");
+await writeFile(keyFile, publicKey.export({ type: "spki", format: "pem" }));
+const rolloutKeys = generateKeyPairSync("ed25519");
+const signingKey = path.join(data,"synthetic-signing.pem");
+await writeFile(signingKey, rolloutKeys.privateKey.export({ type: "pkcs8", format: "pem" }), {mode:0o600});
+const exe = fileURLToPath(new URL("../../error-hub-server/bin/zenmind-telemetry", import.meta.url));
+const fixture = path.join(data, "projects.yml");
+const defaults = await readFile(new URL("../../error-hub-server/projects.yml", import.meta.url), "utf8");
+await writeFile(fixture, defaults + "\n  - {name: worker, kind: service, environment: production}\n");
 const server = spawn(exe, [], {
   env: {
     ...process.env,
+    TELEMETRY_SSO_ISSUER: "https://identity.invalid",
+    TELEMETRY_SSO_AUDIENCE: "error-hub",
+    TELEMETRY_SSO_PUBLIC_KEY: keyFile,
+    TELEMETRY_SIGNING_KEY: signingKey,
     ADDR: "127.0.0.1:0",
     DATA_DIR: data,
+    PROJECTS_FILE: fixture,
     INITIAL_ADMIN_PASSWORD: secret,
-    ERROR_MAPS_DIR: "",
+    TELEMETRY_MAPS_DIR: "",
     COOKIE_SECURE: "false",
     TRUSTED_PROXIES: "",
+    TELEMETRY_ALLOWED_HOSTS: "",
   },
 });
 let browser, page;
@@ -94,6 +112,7 @@ try {
     );
   await page.goto(url);
   await button("登录").waitFor();
+  assert.equal(await page.title(),"ZenMind Telemetry");
   await capture("login");
   await button("偏好设置").click();
   await button("跟随系统").click();
@@ -103,45 +122,82 @@ try {
   await page.locator('html[data-theme="light"]').waitFor();
   await page.keyboard.press("Escape");
   await login("admin", secret);
-  await button("接入说明").click();
+  await button("项目管理").click();
+  await button("新建项目").waitFor();
   const dialog = page.getByRole("dialog");
+  const projectRow = name => page.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+  const serviceRow = projectRow("worker");
+  await projectRow("platform").getByText("接收中").waitFor();
+  await serviceRow.getByText("待领令牌").waitFor();
+  await serviceRow.getByRole("button", { name: "领取首次令牌" }).waitFor();
+  assert.equal(await page.locator("tbody tr").count(), 5);
+  await capture("start");
+  await button("领取首次令牌").click();
+  await dialog.locator(".secret code").waitFor();
+  assert.ok((await dialog.locator(".secret code").innerText()).startsWith("ehs_"));
+  await button("关闭").click();
+  await serviceRow.getByRole("button", { name: "轮换令牌" }).waitFor();
+  await serviceRow.getByText("接收中").waitFor();
+  assert.equal(await page.locator(".secret").count(), 0);
+  await projectRow("desktop")
+    .getByRole("button", { name: "接入说明" }).click();
   await dialog.getByText("上报地址", { exact: true }).waitFor();
-  const projects = await (await api.get(url + "/admin/projects")).json();
-  assert.deepEqual(projects.map(p => p.id), ["desktop", "mobile", "platform", "webclient"]);
-  const [p] = projects;
+  const p = (await (await api.get(url + "/admin/projects")).json()).find(
+    ({ name }) => name === "desktop",
+  );
+  assert.equal(p.kind, "client");
+  assert.equal(p.id, "desktop");
+  await dialog.getByRole("button",{name:"灰度测试"}).click();
+  const pinnedKey = Buffer.from(rolloutKeys.publicKey.export({format:"jwk"}).x,"base64url").toString("base64");
+  await dialog.getByText(pinnedKey,{exact:true}).waitFor();
+  await dialog.getByRole("button",{name:"异常问题"}).click();
   const sample = {
     eventId: "1".repeat(32),
     deviceId: "a".repeat(32),
     occurredAt: Date.now() - 5000,
     version: "1.2.3",
-    buildId: "unknown",
     os: "darwin",
     arch: "arm64",
-    process: "main",
     module: "updates",
     action: "verify-package",
     code: "UPDATE_CHECKSUM_MISMATCH",
     severity: "error",
     errorType: "Error",
     frames: [{ file: "dist-electron/main/index.js", line: 1, column: 238 }],
-    breadcrumbs: ["check-update", "verify-package"],
   };
-  const send = async (data, associated = false) => {
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const content =
+    encode({ alg: "RS256", typ: "at+jwt" }) +
+    "." +
+    encode({
+      iss: "https://identity.invalid",
+      sub: "synthetic-account",
+      aud: "error-hub",
+      name: "Example Test",
+      scope: "errors:write",
+      project_id: p.id,
+      exp: now + 600,
+      iat: now,
+    });
+  const accessToken =
+    content +
+    "." +
+    sign("sha256", Buffer.from(content), privateKey).toString("base64url");
+  const send = async (data, authenticated = false) => {
     const {
       eventId,
       occurredAt,
       version,
-      buildId,
       arch,
       os,
-      process,
       module,
       action,
       code,
       severity,
       errorType,
       frames,
-      breadcrumbs,
     } = data;
     const r = await fetch(url + "/api/v1/events", {
       method: "POST",
@@ -149,15 +205,15 @@ try {
         "content-type": "application/json",
         "X-Project-ID": p.id,
         "X-Device-ID": data.deviceId,
+        ...(authenticated ? { Authorization: "Bearer " + accessToken } : {}),
       },
       body: JSON.stringify({
-        ...(associated ? { userId: "synthetic-account", username: "测试姓名" } : {}),
+        ...(authenticated ? { requireAuth: true } : {}),
         eventId,
         occurredAt,
-        app: { version, buildId },
-        runtime: { host: "desktop", arch, os, process },
+        version, arch, os,
+        ...(authenticated ? {deploymentMode:"desktop_bundled"} : {}),
         error: { module, action, code, severity, type: errorType, frames },
-        breadcrumbs,
       }),
     });
     assert.equal(r.status, 204);
@@ -174,20 +230,20 @@ try {
       severity: i % 4 === 0 ? "fatal" : "error",
     });
   }
-  await button("查看异常").click();
+  await dialog.getByRole("button", { name: "查看异常", exact: true }).click();
   await page.getByText("UPDATE_CHECKSUM_MISMATCH", { exact: true }).waitFor();
   await checkOverflow();
   assert.equal(await page.locator(".metric strong").first().innerText(), "14");
-  await page.getByLabel("全部上报").selectOption("associated");
+  await page.getByLabel("全部上报身份").selectOption("authenticated");
   await page.waitForFunction(
     () => document.querySelector(".metric strong")?.innerText === "1",
   );
   await button("查看详情").click();
-  await dialog.locator(".impact-row").getByText("synthetic-account").click();
+  await dialog.locator(".impact-row").getByText("Example Test").click();
   await page
     .locator(".chip")
-    .getByText(/synthetic-account/)
-    .or(page.locator(".chip").filter({ hasText: "synthetic-account" }))
+    .getByText(/Example Test/)
+    .or(page.locator(".chip").filter({ hasText: "Example Test" }))
     .first()
     .waitFor();
   await button("重置").click();
@@ -195,7 +251,10 @@ try {
     () => document.querySelector(".metric strong")?.innerText === "14",
   );
   await button("更多筛选").click();
-  await page.getByLabel("搜索用户 ID 或姓名").fill("试姓");
+  await page.getByLabel("全部部署形态",{exact:true}).selectOption("desktop_bundled");
+  await page.waitForFunction(()=>document.querySelector(".metric strong")?.innerText==="1");
+  await button("重置").click();
+  await page.getByLabel("搜索账号").fill("synthetic-account");
   await page.locator(".account-matches button").click();
   await page.waitForFunction(
     () => document.querySelector(".metric strong")?.innerText === "1",
@@ -226,9 +285,8 @@ try {
         ...sample,
         code,
         module,
-        action,
+        action: i < 10 ? action : "unknown",
         errorType,
-        process: i < 10 ? "main" : "renderer",
         eventId: (100 + i * 10 + j).toString(16).padStart(32, "0"),
         deviceId: ((i + j) % 4).toString(16).padStart(32, "0"),
         occurredAt: Date.now() - (i + 1) * 3900000 - j * 86400000,
@@ -303,7 +361,10 @@ try {
   await capture("trend");
   await button("关闭").click();
   await button("更多筛选").click();
+  assert.equal(await page.getByLabel("全部品牌").count(), 0);
+  await page.getByLabel("全部模块").selectOption("updates");
   await button("更多筛选").click();
+  await button("移除筛选 · 模块 · updates").click();
   await page.locator("tbody tr").nth(19).waitFor();
   await button("账号设置").click();
   await capture("preferences");
@@ -398,14 +459,31 @@ try {
   await button("Open navigation").click();
   await button("Projects").click();
   await capture("projects-mobile");
-  assert.equal(await button("New project").count(), 0);
+  await button("New project").click();
+  await dialog.locator("[name=name]").fill("Example API");
+  await dialog.getByRole("combobox").selectOption("service");
+  await button("Create project").click();
+  await dialog.locator(".secret code").waitFor();
+  const token = await dialog.locator(".secret code").innerText();
+  assert.ok(token.startsWith("ehs_"));
+  await dialog
+    .getByRole("button", { name: "Go to issues", exact: true })
+    .click();
+  await page.getByText("Waiting for the first event").waitFor();
+  assert.equal(
+    await page
+      .locator("body")
+      .innerText()
+      .then((s) => s.includes(token)),
+    false,
+  );
   await button("Account settings").click();
   await button("Language").click();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1366, height: 860 });
   await button("项目管理").click();
   await capture("projects");
-  await page.getByLabel("搜索项目").fill("mobile");
+  await page.getByLabel("搜索项目或环境").fill("example api");
   assert.equal(await page.locator("tbody tr").count(), 1);
   await button("暂停接收").click();
   await button("恢复接收").waitFor();
@@ -430,11 +508,151 @@ try {
   await page.getByText("没有匹配的结果").waitFor();
   await page.getByLabel("搜索成员或项目").fill("reader");
   await button("撤销访问").waitFor();
+  // Synthetic telemetry exercises the real collector, not the admin cookie.
+  const fixtureJSON = async (name) =>
+    JSON.parse(await readFile(new URL("../../error-hub-server/contracts/v1/" + name + ".json", import.meta.url),"utf8"));
+  const profile = await fixtureJSON("profile");
+  const feedback = await fixtureJSON("feedback");
+  feedback.context.eventIds = [sample.eventId];
+  for (const [name, body, want] of [["profile",profile,204],["feedback",feedback,201]]) {
+    const res = await fetch(url + "/api/v1/" + name,{
+      method:"POST",headers:{"Content-Type":"application/json",...headers,
+      ...(name==="profile"?{"X-Device-ID":sample.deviceId}:{})},body:JSON.stringify(body)
+    });
+    assert.equal(res.status,want);
+  }
+  const usage = await fixtureJSON("usage");
+  const installation = {"Content-Type":"application/json", ...headers, "X-Device-ID":sample.deviceId};
+  for(const day of [7,6,5,4,3,2,1,1]) {
+    for(let i=0;i<=8-day;i++) {
+      const res = await fetch(url+"/api/v1/usage",{
+        method:"POST",headers:{...installation,"X-Device-ID":i.toString(16).padStart(32,"a")},
+        body:JSON.stringify({...usage,version:i%2?"0.6.1":"0.6.0",
+          day:new Date(Date.now()-day*86400000).toISOString().slice(0,10)})
+      });
+      assert.equal(res.status,204);
+    }
+  }
+  await button("概览").click();
+  await page.getByLabel("当前项目").selectOption(p.id);
+  await page.getByText("0.6.0",{exact:true}).first().waitFor();
+  await checkOverflow();
+  await capture("overview");
+  await button("版本与环境").click();
+  await page.getByText("macOS 15.3.1",{exact:true}).waitFor();
+  await capture("environments");
+  await button("工具链").click();
+  await page.getByText("maven",{exact:true}).waitFor();
+  await checkOverflow();
+  await capture("toolchains");
+  await button("每日版本分布").click();
+  await page.getByText("0.6.0 × 1",{exact:true}).waitFor();
+  await button("使用洞察").click();
+  await page.getByText("工作台",{exact:true}).waitFor();
+  assert.equal(await page.locator(".usage-metrics strong").first().innerText(),"35");
+  await page.getByLabel("版本",{exact:true}).selectOption("0.6.0");
+  await button("工具调用").click();
+  await page.getByText("Shell",{exact:true}).waitFor();
+  await checkOverflow();
+  await capture("usage");
+  await button("升级漏斗").click();
+  await page.getByText("下载",{exact:true}).waitFor();
+  await button("灰度测试").click();
+  await button("新建开关").click();
+  await dialog.locator('input[name="name"]').fill("new-work-panel");
+  await dialog.locator('input[name="description"]').fill("新版工作台");
+  await dialog.locator('input[name="percent0"]').fill("100");
+  await dialog.locator('select[name="targetChannel0"]').selectOption("beta");
+  await button("保存草稿").click();
+  await page.getByText("new-work-panel",{exact:true}).waitFor();
+  await button("版本通道").click();
+  await button("新建通道").click();
+  await dialog.locator('select[name="name"]').selectOption("beta");
+  await dialog.locator('input[name="version"]').fill("0.6.1-beta.1");
+  await dialog.locator('input[name="url0"]').fill("https://downloads.example.test/new.dmg");
+  await dialog.locator('input[name="sha0"]').fill("a".repeat(64));
+  await dialog.locator('input[name="percent0"]').fill("100");
+  await button("保存草稿").click();
+  await page.getByText("0.6.1-beta.1",{exact:true}).waitFor();
+  await button("模拟命中").click();
+  await button("开始模拟").click();
+  await dialog.getByText("命中",{exact:true}).waitFor();
+  await dialog.getByText("推荐版本 · 0.6.1-beta.1").waitFor();
+  await capture("simulation");
+  await button("关闭").click();
+  const publishDraft = async (v) => {
+    await button("发布草稿").click();
+    await button("确认发布").click();
+    await page.getByText("线上快照 v"+v,{exact:true}).waitFor();
+  };
+  const pull = async (v,enabled) => {
+    const body=JSON.stringify({...await fixtureJSON("rollout"),nonce:randomBytes(16).toString("hex")});
+    const res=await fetch(url+"/api/v1/rollout",{method:"POST",headers:installation,body});
+    assert.equal(res.status,200);
+    const envelope=await res.json();
+    const ctx={installationId:sample.deviceId,publicKey:pinnedKey,projectId:p.id,body,lastVersion:v};
+    const decision=verifyRollout({...envelope,flags:{}},ctx);
+    assert.throws(()=>verifyRollout({...envelope,signature:"bad"},ctx));
+    assert.throws(()=>verifyRollout(envelope,{...ctx,body:body+" "}));
+    assert.throws(()=>verifyRollout(envelope,{...ctx,now:decision.expiresAt}));
+    assert.throws(()=>verifyRollout(envelope,{...ctx,lastVersion:v+1}));
+    assert.equal(decision.snapshotVersion,v);
+    assert.equal(decision.flags["new-work-panel"],enabled);
+    assert.equal(decision.release.version,"0.6.1-beta.1");
+  };
+  await publishDraft(1);
+  await pull(1,true);
+  await checkOverflow();
+  await capture("rollout");
+  await button("功能开关").click();
+  await button("编辑").click();
+  await dialog.locator('[name="enabled"]').uncheck();
+  await button("保存草稿").click();
+  await dialog.waitFor({state:"hidden"});
+  await publishDraft(2);
+  await pull(2,false);
+  await button("回滚").click();
+  await button("确认回滚").click();
+  await page.getByText("线上快照 v3",{exact:true}).waitFor();
+  await pull(3,true);
+  await button("发布记录").click();
+  await page.getByText(/回滚快照 v1/).waitFor();
+  await button("意见反馈").click();
+  await button("查看详情").click();
+  await dialog.getByText("pwsh 7.4.6",{exact:true}).waitFor();
+  await dialog.getByLabel("反馈状态").selectOption("planned");
+  await button("保存").click();
+  await dialog.locator(".feedback-change").waitFor();
+  await capture("feedback");
+  await dialog.getByRole("button",{name:sample.eventId}).click();
+  await page.waitForFunction(()=>document.querySelector(".metric strong")?.innerText==="1");
+  assert.equal(await page.getByLabel("事件编号").inputValue(),sample.eventId);
+  await button("审计日志").click();
+  await page.getByText("更新反馈状态",{exact:true}).waitFor();
+  assert.ok(!(await page.locator("body").innerText()).includes(token));
+  await capture("audit");
+  await page.setViewportSize({width:360,height:815});
+  await checkOverflow();
+  for (const tab of ["概览","使用洞察","灰度测试","意见反馈","版本与环境"]) {
+    await button("展开导航").click();
+    await button(tab).click();
+    await page.locator(".workspace .panel").first().waitFor();
+    if(tab==="使用洞察"||tab==="灰度测试") await capture(tab==="使用洞察"?"usage-mobile":"rollout-mobile");
+    await checkOverflow();
+  }
+  await button("工具链").click();
+  await page.getByText("maven",{exact:true}).waitFor();
+  await checkOverflow();
+  await capture("toolchains-mobile");
+  await page.setViewportSize({width:1366,height:860});
   await button("账号设置").click();
   await button("退出登录").click();
   await login("reader", readerSecret);
   await button("查看详情").first().waitFor();
   assert.equal(await button("项目管理").count(), 0);
+  assert.equal(await button("灰度测试").count(), 0);
+  assert.equal(await button("意见反馈").count(), 0);
+  assert.equal(await button("审计日志").count(), 0);
   await button("查看详情").first().click();
   await dialog
     .getByText(/main\/index.js:1:238/)
@@ -442,7 +660,7 @@ try {
     .waitFor();
   assert.equal(await button("已解决").count(), 0);
   assert.equal(
-    await dialog.getByText(/synthetic-account/).count(),
+    await dialog.getByText(/synthetic-account|Example Test/).count(),
     0,
   );
   await button("关闭").click();
@@ -458,7 +676,7 @@ try {
   await button("登录").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS · Embedded UI + real API: login, projects, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, read-only access, password change, logout",
+    "PASS · Embedded UI + real API: login, projects, profile, feedback, daily usage, signed rollout, simulation, rollback, audit, deduplication, history, recurrence, eight theme combinations, pagination, scrolling, mobile details, locale, token, read-only access, password change, logout",
   );
 } catch (error) {
   if (page)

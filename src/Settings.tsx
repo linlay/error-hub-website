@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
+  Monitor,
+  Server,
   Plus,
   PauseCircle,
   PlayCircle,
@@ -7,10 +9,11 @@ import {
   RefreshCw,
   UserMinus,
   ChevronRight,
+  KeyRound,
   Code2,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { request } from "./api";
+import { APIError, request } from "./api";
 import { useI18n } from "./i18n";
 import {
   CopyValueButton,
@@ -21,8 +24,9 @@ import {
   IconButton,
   SearchField,
 } from "./components";
-import { canAssociate, type Project, type User } from "./types";
+import type { Project, User } from "./types";
 
+type Connection = { project: Project; token: string };
 const formValues = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -30,6 +34,74 @@ const formValues = (e: FormEvent<HTMLFormElement>) => {
     string
   >;
 };
+export function CreateProject({
+  close,
+  created,
+}: {
+  close: () => void;
+  created: (c: Connection) => void;
+}) {
+  const { t } = useI18n();
+  const [kind, setKind] = useState("client");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    const v = formValues(e);
+    setBusy(true);
+    try {
+      created(
+        await request<Connection>("/admin/projects", "POST", {
+          ...v,
+          kind,
+        }),
+      );
+    } catch (e) {
+      setError(
+        e instanceof APIError && e.status === 409
+          ? "Name and environment already in use."
+          : "Request failed",
+      );
+      setBusy(false);
+    }
+  }
+  return (
+    <ManagementDialog title="New project" onClose={close} busy={busy}>
+      <form onSubmit={submit}>
+        <label>
+          {t("Name")}
+          <input
+            required
+            maxLength={48}
+            name="name"
+            placeholder={kind === "client" ? "Desktop" : "api-server"}
+            autoFocus
+          />
+        </label>
+        <label>
+          {t("Environment")}
+          <input
+            name="environment"
+            defaultValue="production"
+            pattern="[a-z0-9][a-z0-9_\-]{0,31}"
+            required
+          />
+          <small>{t("Use a short lowercase environment name.")}</small>
+        </label>
+        <label>
+          {t("Type")}
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="client">{t("Client")}</option>
+            <option value="service">{t("Service")}</option>
+          </select>
+        </label>
+        {error && <div role="alert">{t(error)}</div>}
+        <button className="primary" disabled={busy}>
+          {t("Create project")}
+        </button>
+      </form>
+    </ManagementDialog>
+  );
+}
 function CodeLine({ label, value }: { label: string; value: string }) {
   const { t } = useI18n();
   return (
@@ -47,74 +119,207 @@ export function Connect({
   close,
   open,
 }: {
-  item: Project;
+  item: Connection;
   close: () => void;
   open: (id: string) => void;
 }) {
-  const p = item;
+  const { project: p, token } = item;
   const { t } = useI18n();
-  const url = location.origin + "/api/v1/events";
-  const web = p.id === "webclient";
-  const mobile = p.id === "mobile";
-  const platform = p.id === "platform";
+  const client = p.kind === "client";
+  const [kind, setKind] = useState("events");
+  const key = useQuery({
+    queryKey: ["rollout-key", p.id],
+    enabled: kind === "rollout",
+    queryFn: ({ signal }) =>
+      request<{ publicKey: string | null }>(
+        "/admin/rollout/key",
+        "GET",
+        undefined,
+        p.id,
+        signal,
+      ),
+  });
+  const url = location.origin + "/api/v1/" + kind;
+  const fixed = client && !p.environment;
+  const projectId = fixed ? p.name : p.id;
   const payload = {
-    ...(canAssociate(p) ? { userId: "example-6", username: "Example" } : {}),
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
-    app: {
-      version: "1.0.0",
-      buildId:
-        web || platform || mobile ? "11111111-2222-4333-8444-555555555555" : "unknown",
-    },
-    runtime: mobile
-      ? { host: "mobile", os: "ios", arch: "unknown", process: "react-native" }
-      : platform
-        ? { host: "desktop", os: "darwin", arch: "arm64", process: "service" }
-        : { host: "desktop", os: "darwin", arch: "arm64", process: web ? "webclient" : "main" },
+    ...(fixed
+      ? { version: "1.0.0", os: "darwin", arch: "arm64" }
+      : {
+          app: { version: "1.0.0", buildId: "unknown" },
+          runtime: client
+            ? { host: "desktop", os: "darwin", arch: "arm64", process: "main" }
+            : {
+                host: "server",
+                os: "linux",
+                arch: "amd64",
+                process: "service",
+              },
+          breadcrumbs: [],
+        }),
     error: {
-      severity: mobile ? "fatal" : "error",
-      type: platform ? "GoError" : "Error",
+      severity: "error",
+      type: "Error",
       frames: [],
-      ...(platform
+      ...(fixed && p.name === "platform"
         ? {
             module: "agent-platform",
-            action: "persist-run",
-            code: "RUN_PERSIST_FAILED",
+            action: "unknown",
+            code: "OPERATION_FAILED",
           }
-        : mobile
-          ? { module: "shell", action: "render", code: "RENDER_FAILED" }
-          : {
-              module: web ? "agent-webclient" : "updates",
-              action: web ? "render" : "verify-package",
-              code: web ? "RENDER_FAILED" : "UPDATE_CHECKSUM_MISMATCH",
-            }),
+        : fixed && p.name === "webclient"
+          ? {
+              module: "agent-webclient",
+              action: "render",
+              code: "RENDER_FAILED",
+            }
+          : client
+            ? {
+                module: "updates",
+                action: "verify-package",
+                code: "UPDATE_CHECKSUM_MISMATCH",
+              }
+            : {
+                module: "worker",
+                action: "execute",
+                code: "TASK_FAILED",
+                message: "Queue timeout",
+              }),
     },
-    breadcrumbs: [],
   };
-  const projectHeaders = "-H 'X-Project-ID: " + p.id + "'";
+  const environment = client
+    ? fixed && p.name === "mobile"
+      ? {
+          deploymentMode: "mobile",
+          os: "ios",
+          osVersion: "18.1",
+          arch: "arm64",
+        }
+      : {
+          deploymentMode: "desktop_bundled",
+          os: "darwin",
+          osVersion: "15.3.1",
+          arch: "arm64",
+          toolchains: { zsh: "5.9", node: "22.12.0" },
+        }
+    : {
+        deploymentMode: "standalone_linux",
+        os: "linux",
+        osVersion: "ubuntu-24.04",
+        arch: "amd64",
+      };
+  const data =
+    kind === "rollout"
+      ? {
+          deploymentMode: environment.deploymentMode,
+          version: "1.0.0",
+          os: environment.os,
+          arch: environment.arch,
+          channel: "stable",
+        }
+      : kind === "usage"
+        ? {
+            day: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+            deploymentMode: environment.deploymentMode,
+            os: environment.os,
+            version: "1.0.0",
+            launches: 1,
+            durationBucket: "5-30m",
+            modules: { "work-panel": 1 },
+          }
+        : kind === "profile"
+          ? { version: "1.0.0", channel: "stable", ...environment }
+          : kind === "feedback"
+            ? {
+                feedbackId: "00000000000000000000000000000010",
+                category: "feature",
+                content: "Example feedback",
+              }
+            : payload;
   const example =
-    `curl -i -X POST '${url}' -H 'Content-Type: application/json' ${projectHeaders} -H 'X-Device-ID: 00000000000000000000000000000002' ` +
+    `curl -i -X POST '${url}' -H 'Content-Type: application/json' -H 'X-Project-ID: ${projectId}' ` +
+    (kind === "feedback"
+      ? ""
+      : `-H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' `) +
+    (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
     "--data-binary '" +
-    JSON.stringify(payload) +
+    JSON.stringify(data) +
     "'";
   return (
     <ManagementDialog title="Connect" onClose={close}>
-      <h3>{p.name}</h3>
+      <h3>
+        {p.name}
+        {p.environment && " · " + p.environment}
+      </h3>
+      {!!token && (
+        <div className="secret">
+          <CodeLine label={t("New token, visible only once")} value={token} />
+        </div>
+      )}
+      <div className="actions">
+        {[
+          ["events", "Issues"],
+          ["profile", "Environment report"],
+          ["usage", "Daily usage"],
+          ["rollout", "Gradual rollout"],
+          ...(client ? [["feedback", "Feedback"]] : []),
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            aria-pressed={kind === id}
+            onClick={() => setKind(id)}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
       <CodeLine label={t("Collector URL")} value={url} />
-      <CodeLine label="X-Project-ID" value={p.id} />
+      <CodeLine label="X-Project-ID" value={projectId} />
       <p>
         {t(
-          canAssociate(p)
-            ? "Optional userId and username are supplied by the client for diagnostics only. They do not authenticate the user. Send no cookies or credentials."
-            : "Send anonymous events without cookies or credentials.",
+          kind === "rollout"
+            ? "Verify signedPayload with the pinned public key before reading decisions."
+            : kind === "usage"
+              ? "Send the final totals once per completed UTC day. Reuse the same ID on retry."
+              : kind === "feedback"
+                ? "Send only user-entered text unless the user opts to share a snapshot."
+                : kind === "profile" && client
+                  ? "Only include detected versions. Omit missing tools."
+                  : client
+                    ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
+                    : p.tokenPending
+                      ? "Get the first token in Projects before sending events."
+                      : "Use a service token in the Authorization header.",
         )}
       </p>
+      {kind === "rollout" && (
+        <>
+          <QueryFeedback query={key} />
+          {key.data &&
+            (key.data.publicKey ? (
+              <CodeLine
+                label={t("Verification key")}
+                value={key.data.publicKey}
+              />
+            ) : (
+              <small>
+                {t(
+                  "Set TELEMETRY_SIGNING_KEY to enable publication and client access.",
+                )}
+              </small>
+            ))}
+        </>
+      )}
       <CodeLine label={t("Connection example")} value={example} />
-      <small>
-        {t(
-          "Replace the sample IDs and timestamp before sending. Retries reuse the same event ID.",
-        )}
-      </small>
+      {kind === "events" && (
+        <small>
+          {t(
+            "Replace the sample IDs and timestamp before sending. Retries reuse the same event ID.",
+          )}
+        </small>
+      )}
       <button
         className="primary"
         onClick={() => {
@@ -136,7 +341,7 @@ export function Projects({
 }: {
   projects: Project[];
   refresh: () => void;
-  connect: (p: Project) => void;
+  connect: (c: Connection) => void;
   open: (id: string) => void;
 }) {
   const { t } = useI18n();
@@ -144,8 +349,13 @@ export function Projects({
   const [busy, setBusy] = useState(false);
   async function update(
     p: Project,
-    changes: { enabled: boolean },
+    changes: { enabled?: boolean; rotate?: boolean; issueToken?: boolean },
   ) {
+    if (
+      changes.rotate &&
+      !confirm(t("Rotate and invalidate the previous token?"))
+    )
+      return;
     if (
       changes.enabled === false &&
       !confirm(t("Pause collection for this project?"))
@@ -154,20 +364,26 @@ export function Projects({
     setBusy(true);
     setError("");
     try {
-      await request(
+      const updated = await request<Connection>(
         "/admin/projects/" + p.id,
         "PUT",
         changes,
       );
+      if (updated.token) connect(updated);
       refresh();
     } catch (e) {
-      setError("Request failed");
+      if (changes.issueToken && e instanceof APIError && e.status === 409) {
+        setError("Token already issued. Rotate it if lost.");
+        refresh();
+      } else {
+        setError("Request failed");
+      }
     } finally {
       setBusy(false);
     }
   }
   const [query, setQuery] = useState("");
-  const visible = projects.filter((p) => matches(query, p.name));
+  const visible = projects.filter((p) => matches(query, p.name, p.environment));
   return (
     <section className="panel list-panel">
       <header>
@@ -187,6 +403,8 @@ export function Projects({
             <thead>
               <tr>
                 <th>{t("Project")}</th>
+                <th>{t("Environment")}</th>
+                <th>{t("Type")}</th>
                 <th className="center">{t("Status")}</th>
                 <th className="center">{t("Collection settings")}</th>
                 <th>{t("Actions")}</th>
@@ -198,17 +416,58 @@ export function Projects({
                   <td>
                     <strong className="wrap">{p.name}</strong>
                   </td>
-                  <td className="center">
-                    <StatusPill label={p.enabled ? "Enabled" : "Paused"} />
+                  <td>{p.environment || "—"}</td>
+                  <td>
+                    <span className="source">
+                      {p.kind === "service" ? (
+                        <>
+                          <Server size={16} />
+                          {t("Service")}
+                        </>
+                      ) : (
+                        <>
+                          <Monitor size={16} />
+                          {t("Client")}
+                        </>
+                      )}
+                    </span>
                   </td>
                   <td className="center">
-                    <span className="muted-cell">{t(canAssociate(p) ? "Anonymous / associated" : "Anonymous")}</span>
+                    <StatusPill
+                      label={
+                        !p.enabled
+                          ? "Paused"
+                          : p.tokenPending
+                            ? "Token pending"
+                            : "Enabled"
+                      }
+                    />
+                  </td>
+                  <td className="center">
+                    {p.kind === "service" ? (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          update(
+                            p,
+                            p.tokenPending
+                              ? { issueToken: true }
+                              : { rotate: true },
+                          )
+                        }
+                      >
+                        <KeyRound size={15} />
+                        {t(p.tokenPending ? "Get first token" : "Rotate token")}
+                      </button>
+                    ) : (
+                      <span className="muted-cell">{t("Anonymous / SSO")}</span>
+                    )}
                   </td>
                   <td>
                     <div className="actions">
                       <IconButton
                         label={t("Connect")}
-                        onClick={() => connect(p)}
+                        onClick={() => connect({ project: p, token: "" })}
                       >
                         <Code2 size={16} />
                       </IconButton>
@@ -300,6 +559,7 @@ export function Members({
         query,
         user.username,
         project?.name ?? "",
+        project?.environment ?? "",
       ),
     );
   return (
@@ -328,6 +588,7 @@ export function Members({
                 <tr>
                   <th>{t("Username")}</th>
                   <th>{t("Project")}</th>
+                  <th>{t("Environment")}</th>
                   <th>{t("Actions")}</th>
                 </tr>
               </thead>
@@ -340,6 +601,7 @@ export function Members({
                     <td>
                       <span className="wrap">{project?.name ?? "—"}</span>
                     </td>
+                    <td>{project?.environment || "—"}</td>
                     <td>
                       <IconButton
                         label={t("Revoke")}
@@ -383,6 +645,7 @@ export function Members({
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
+                    {p.environment && " · " + p.environment}
                   </option>
                 ))}
               </select>

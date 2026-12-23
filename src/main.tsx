@@ -7,6 +7,12 @@ import {
 } from "@tanstack/react-query";
 import {
   Activity,
+  LayoutDashboard,
+  ChartColumn,
+  ToggleRight,
+  MessagesSquare,
+  MonitorCog,
+  ScrollText,
   ChartNoAxesCombined,
   Code2,
   Eye,
@@ -15,6 +21,7 @@ import {
   Layers3,
   LogIn,
   Menu,
+  Plus,
   UserPlus,
   Users,
   X,
@@ -22,19 +29,24 @@ import {
 import { api, request, APIError } from "./api";
 import { Language, useI18n } from "./i18n";
 import { QueryFeedback } from "./components";
-import { canAssociate, type User, type Project } from "./types";
+import type { User, Project } from "./types";
 import {
+  CreateProject,
   Connect,
   Projects,
   Members,
   Password,
 } from "./Settings";
 import { DesktopErrors } from "./DesktopErrors";
+import { Rollout } from "./Rollout";
+import { Usage } from "./Usage";
 import { Daily } from "./Daily";
 import { Preferences, AppearanceProvider } from "./Preferences";
+import { Overview, Environments, Feedback, Audit } from "./Telemetry";
 import "./theme.css";
 import "./style.css";
 import "./DesktopErrors.css";
+import "./Telemetry.css";
 
 // Keep each scroll area's idle timer independent, including nested dialog content.
 const scrollbarTimers = new WeakMap<Element, number>();
@@ -63,9 +75,9 @@ const client = new QueryClient({
     mutations: { retry: false },
   },
 });
-function BrandMark() {
+function AppMark() {
   return (
-    <span className="brand-mark" aria-hidden="true">
+    <span className="app-mark" aria-hidden="true">
       <Activity strokeWidth={2.4} />
     </span>
   );
@@ -102,10 +114,10 @@ function Login({
     <main className="login-screen">
       <form className="login-panel" onSubmit={submit}>
         <div className="login-heading">
-          <BrandMark />
+          <AppMark />
           <Preferences toggle={toggle} />
         </div>
-        <h1>Error Hub</h1>
+        <h1>ZenMind Telemetry</h1>
         <p>{t("Sign in")}</p>
         <label>
           {t("Username")}
@@ -141,30 +153,77 @@ function Login({
 }
 const pages = [
   {
+    name: "Overview",
+    group: "Monitoring",
+    description: "Last 7 days",
+    icon: LayoutDashboard,
+    admin: false,
+  },
+  {
     name: "Issues",
-    group: "Workspace",
+    group: "Quality & feedback",
     description: "Last 30 days · up to 50,000 events",
     icon: Activity,
+    admin: false,
   },
   {
     name: "Daily trend",
-    group: "Workspace",
+    group: "Quality & feedback",
     description: "Daily totals · 180 days · UTC",
     icon: ChartNoAxesCombined,
+    admin: false,
+  },
+  {
+    name: "Feedback",
+    group: "Quality & feedback",
+    description: "User submissions · 180 days",
+    icon: MessagesSquare,
+    admin: true,
+  },
+  {
+    name: "Environments",
+    group: "Insights",
+    description: "Versions, systems and toolchains",
+    icon: MonitorCog,
+    admin: false,
+  },
+  {
+    name: "Usage insights",
+    group: "Insights",
+    description: "Completed UTC days only",
+    icon: ChartColumn,
+    admin: false,
+  },
+  {
+    name: "Gradual rollout",
+    group: "Insights",
+    icon: ToggleRight,
+    description: "Signed feature flags and release channels",
+    admin: true,
   },
   {
     name: "Projects",
     group: "Administration",
-    description: "Projects are isolated.",
+    description: "Projects and environments are isolated.",
     icon: FolderKanban,
+    admin: true,
   },
   {
     name: "Members",
     group: "Administration",
     description: "Readers can only view the assigned project.",
     icon: Users,
+    admin: true,
   },
-];
+  {
+    name: "Audit log",
+    group: "Administration",
+    description: "Last 180 days · up to 50,000 changes",
+    icon: ScrollText,
+    admin: true,
+  },
+] as const;
+type Tab = (typeof pages)[number]["name"];
 function Console({
   user,
   exit,
@@ -175,14 +234,24 @@ function Console({
   toggle: () => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<Tab>("Issues");
+  const [eventId, setEventId] = useState("");
+  const current = pages.find((page) => page.name === tab)!;
+  const navigate = (to: Tab, event = "") => {
+    setEventId(event);
+    setTab(to);
+  };
   const [selection, select] = useState("");
   const [navigation, setNavigation] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
+  const [create, setCreate] = useState(false);
   const [password, setPassword] = useState(false);
+  const [connection, setConnection] = useState<{
+    project: Project;
+    token: string;
+  }>();
   const [error, setError] = useState("");
-  const [connection, setConnection] = useState<Project>();
   const admin = !user.project;
   const projects = useQuery({
     queryKey: ["projects", user.username, user.project],
@@ -192,7 +261,7 @@ function Console({
   const project = data.find((p) => p.id === selection) ?? data[0];
   const open = (id: string) => {
     select(id);
-    setTab(0);
+    navigate("Issues");
     void client.invalidateQueries({ queryKey: ["issues", id] });
   };
   async function logout() {
@@ -214,9 +283,9 @@ function Console({
           }
         }}
       >
-        <div className="brand">
-          <BrandMark />
-          <strong>Error Hub</strong>
+        <div className="app-title">
+          <AppMark />
+          <strong>ZenMind Telemetry</strong>
         </div>
         <button
           ref={menuToggle}
@@ -229,18 +298,19 @@ function Console({
           {navigation ? <X size={21} /> : <Menu size={21} />}
         </button>
         <nav id="main-navigation" aria-label={t("Main navigation")}>
-          {["Workspace", "Administration"].map((group) =>
-            group === "Workspace" || admin ? (
+          {[...new Set(pages.map((page) => page.group))].map((group) =>
+            group !== "Administration" || admin ? (
               <section key={group} aria-label={t(group)}>
                 <h4>{t(group)}</h4>
                 {pages.map(
-                  ({ name, icon: Icon, group: pageGroup }, i) =>
-                    pageGroup === group && (
+                  ({ name, icon: Icon, group: pageGroup, admin: restricted }) =>
+                    pageGroup === group &&
+                    (!restricted || admin) && (
                       <button
                         key={name}
-                        aria-current={tab === i ? "page" : undefined}
+                        aria-current={tab === name ? "page" : undefined}
                         onClick={() => {
-                          setTab(i);
+                          navigate(name);
                           setNavigation(false);
                           if (navigation) menuToggle.current?.focus();
                         }}
@@ -263,37 +333,49 @@ function Console({
       </aside>
       <main className="main">
         <header className="topbar">
-          <h1>{t(pages[tab].name)}</h1>
-          {project && tab < 2 && (
+          <h1>{t(current.name)}</h1>
+          {project && current.group !== "Administration" && (
             <div className="switcher">
               <select
                 aria-label={t("Selected project")}
-                title={project.name}
+                title={[project.name, project.environment]
+                  .filter(Boolean)
+                  .join(" · ")}
                 value={project.id}
-                onChange={(e) => select(e.target.value)}
+                onChange={(e) => {
+                  setEventId("");
+                  select(e.target.value);
+                }}
               >
                 {data.map((p) => (
                   <option value={p.id} key={p.id}>
                     {p.name}
+                    {p.environment && " · " + p.environment}
                   </option>
                 ))}
               </select>
               {!project.enabled && <span className="pill">{t("Paused")}</span>}
             </div>
           )}
-          {project && <small>{t(pages[tab].description)}</small>}
-          {admin && project && tab === 0 && (
+          {project && <small>{t(current.description)}</small>}
+          {admin && project && tab === "Issues" && (
             <button
               className="primary connect"
               aria-label={t("Connect")}
               title={t("Connect")}
-              onClick={() => setConnection(project)}
+              onClick={() => setConnection({ project, token: "" })}
             >
               <Code2 size={16} />
               <span>{t("Connect")}</span>
             </button>
           )}
-          {admin && project && tab === 3 && (
+          {admin && project && tab === "Projects" && (
+            <button className="primary" onClick={() => setCreate(true)}>
+              <Plus size={16} />
+              {t("New project")}
+            </button>
+          )}
+          {admin && project && tab === "Members" && (
             <button className="primary" onClick={() => setAdding(true)}>
               <UserPlus size={16} />
               {t("Add reader")}
@@ -303,31 +385,73 @@ function Console({
         <div className="workspace" key={tab}>
           {error && <div role="alert">{t(error)}</div>}
           <QueryFeedback query={projects} />
-          {!projects.error && projects.data && !project && (
-            <section className="panel setup">
-              <div className="burst">
-                <Layers3 size={32} />
-              </div>
-              <h2>{t("No project selected")}</h2>
-            </section>
-          )}
+          {admin && tab === "Audit log" && <Audit />}
+          {!projects.error &&
+            projects.data &&
+            !project &&
+            tab !== "Audit log" && (
+              <section className="panel setup">
+                <div className="burst">
+                  <Layers3 size={32} />
+                </div>
+                <h2>{t(admin ? "No projects yet" : "No project selected")}</h2>
+                {admin && (
+                  <>
+                    <p>
+                      {t(
+                        "Start collecting errors from a client app or a backend service.",
+                      )}
+                    </p>
+                    <button className="primary" onClick={() => setCreate(true)}>
+                      <Plus size={17} />
+                      {t("New project")}
+                    </button>
+                  </>
+                )}
+              </section>
+            )}
           {!projects.error && project && (
             <>
-              {tab === 0 && (
+              {tab === "Overview" && (
+                <Overview
+                  key={project.id}
+                  id={project.id}
+                  admin={admin}
+                  navigate={navigate}
+                />
+              )}
+              {tab === "Environments" && (
+                <Environments key={project.id} id={project.id} />
+              )}
+              {tab === "Gradual rollout" && admin && (
+                <Rollout key={project.id} project={project} />
+              )}
+              {tab === "Usage insights" && (
+                <Usage key={project.id} id={project.id} />
+              )}
+              {tab === "Feedback" && admin && (
+                <Feedback
+                  key={project.id}
+                  id={project.id}
+                  openEvent={(id) => navigate("Issues", id)}
+                />
+              )}
+              {tab === "Issues" && (
                 <DesktopErrors
+                  initialEventId={eventId}
                   key={project.id}
                   project={project}
                   readOnly={!admin}
                 />
               )}
-              {tab === 1 && (
+              {tab === "Daily trend" && (
                 <Daily
                   key={project.id}
                   id={project.id}
-                  showAccounts={canAssociate(project)}
+                  client={project.kind === "client"}
                 />
               )}
-              {admin && tab === 2 && (
+              {admin && tab === "Projects" && (
                 <Projects
                   projects={data}
                   refresh={() => projects.refetch()}
@@ -335,7 +459,7 @@ function Console({
                   open={open}
                 />
               )}
-              {admin && tab === 3 && (
+              {admin && tab === "Members" && (
                 <Members
                   projects={data}
                   adding={adding}
@@ -346,6 +470,17 @@ function Console({
           )}
         </div>
       </main>
+      {create && (
+        <CreateProject
+          close={() => setCreate(false)}
+          created={(c) => {
+            setCreate(false);
+            select(c.project.id);
+            setConnection(c);
+            void projects.refetch();
+          }}
+        />
+      )}
       {connection && (
         <Connect
           item={connection}

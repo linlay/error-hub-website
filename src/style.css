@@ -132,7 +132,7 @@ input[type="checkbox"] {
 }
 .search svg { position: absolute; left: 10px; color: var(--color-text-muted); pointer-events: none; }
 .search input { width: 100%; padding-left: 32px; }
-.actions, .pagination, .switcher, header, .brand, .login-heading {
+.actions, .pagination, .switcher, header, .app-title, .login-heading {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -170,15 +170,15 @@ header, .login-heading { justify-content: space-between; }
   background: var(--nav-texture) var(--sidebar-bg);
   box-shadow: inset -1px 0 0 var(--glass-highlight);
 }
-.brand { padding: 0 6px 12px; gap: 9px; font-size: 15px; letter-spacing: -.3px; white-space: nowrap; }
-.brand-mark {
+.app-title { padding: 0 6px 12px; gap: 9px; font-size: 15px; letter-spacing: -.3px; white-space: nowrap; }
+.app-mark {
   display: grid;
   flex: none;
   place-items: center;
   width: 38px;
   height: 38px;
   color: white;
-  background: var(--brand);
+  background: var(--app-mark);
   border-radius: 10px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.26);
 }
@@ -337,6 +337,7 @@ td .check { width: fit-content; margin-inline: auto; }
 .pinned-table td:last-child { z-index: 1; }
 .pinned-table th:last-child { z-index: 3; }
 td .wrap { display: block; white-space: normal; overflow-wrap: anywhere; min-width: 140px; max-width: 320px; }
+.source { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; }
 .pagination {
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -373,8 +374,8 @@ td .wrap { display: block; white-space: normal; overflow-wrap: anywhere; min-wid
 .login-panel h1 { font-size: 28px; line-height: 34px; letter-spacing: -.8px; }
 .login-panel p { font-size: 16px; margin-bottom: 6px; }
 .login-heading { align-items: flex-start; }
-.login-heading .brand-mark { width: 48px; height: 48px; border-radius: 15px; }
-.login-heading .brand-mark svg { width: 28px; height: 28px; }
+.login-heading .app-mark { width: 48px; height: 48px; border-radius: 15px; }
+.login-heading .app-mark svg { width: 28px; height: 28px; }
 .login-heading .preferences-menu { bottom: auto; top: 100%; right: 0; left: auto; width: 210px; }
 .password-box { display: flex; position: relative; align-items: center; }
 .password-box input { width: 100%; padding-right: calc(var(--button-height) + 8px); }
@@ -400,7 +401,7 @@ form label :is(input,select) { font-size: 13px; color: var(--color-text); font-w
 form small { font-weight: 400; }
 .dialog-content .primary { align-self: flex-end; }
 .dialog:has(.snippet) { width: 640px; }
-.notice { color: var(--color-warning); }
+.secret h4, .notice { color: var(--color-warning); }
 .snippet {
   display: flex;
   align-items: flex-start;
@@ -411,6 +412,7 @@ form small { font-weight: 400; }
   margin-top: 6px;
   border-radius: 6px;
 }
+.secret .snippet { background: color-mix(in srgb, var(--color-warning) 10%,transparent); }
 .snippet code { min-width: 0; margin-block: 4px; }
 button.copy { background: transparent; color: var(--color-text-soft); }
 
@@ -436,8 +438,8 @@ button.copy { background: transparent; color: var(--color-text-soft); }
       border: none;
       border-bottom: 1px solid var(--color-border);
     }
-    .brand { padding: 0; }
-    .brand .brand-mark { width: 30px; height: 30px; border-radius: 8px; }
+    .app-title { padding: 0; }
+    .app-title .app-mark { width: 30px; height: 30px; border-radius: 8px; }
     nav, nav section { display: flex; gap: 6px; }
     nav { flex-wrap: wrap; }
     nav h4 { display: none; }
@@ -470,9 +472,9 @@ button.copy { background: transparent; color: var(--color-text-soft); }
     border: none;
     border-bottom: 1px solid var(--color-border);
   }
-  .brand { gap: 8px; padding: 0; }
-  .brand .brand-mark { width: 28px; height: 28px; border-radius: 9px; }
-  .brand .brand-mark svg { width: 18px; height: 18px; }
+  .app-title { gap: 8px; padding: 0; }
+  .app-title .app-mark { width: 28px; height: 28px; border-radius: 9px; }
+  .app-title .app-mark svg { width: 18px; height: 18px; }
   .mobile-toggle { display: inline-flex; grid-area: 1/3; }
   .sidebar-footer { margin: 0; padding: 0; border: 0; grid-area: 1/2; }
   .user-trigger { justify-content: center; }

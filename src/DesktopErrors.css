@@ -77,7 +77,7 @@ details p { margin-top: 6px; }
     --page-gap: 6px;
     .topbar { min-height: 40px; padding-block: 2px; }
     .metric { padding-block: 4px; }
-    .brand { padding-block: 0; }
+    .app-title { padding-block: 0; }
     nav button { min-height: max(40px,var(--button-height)); }
   }
 }

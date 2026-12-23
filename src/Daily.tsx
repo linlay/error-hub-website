@@ -14,7 +14,7 @@ import type { Day } from "./types";
 import { useI18n } from "./i18n";
 import { request } from "./api";
 import { QueryFeedback, EmptyState, IconButton, integer } from "./components";
-export function Daily({ id, showAccounts }: { id: string; showAccounts: boolean }) {
+export function Daily({ id, client }: { id: string; client: boolean }) {
   const { t } = useI18n();
   const [mode, setMode] = useState("");
   const [days, setDays] = useState(30);
@@ -30,13 +30,13 @@ export function Daily({ id, showAccounts }: { id: string; showAccounts: boolean 
       .toISOString()
       .slice(0, 10);
     const d = byDay.get(day);
-    if (!d || !showAccounts || !mode) return d ?? { day, total: 0, fatal: 0 };
-    return mode === "associated"
-      ? { day, total: d.associated, fatal: d.associatedFatal }
+    if (!d || !client || !mode) return d ?? { day, total: 0, fatal: 0 };
+    return mode === "authenticated"
+      ? { day, total: d.authenticated, fatal: d.authenticatedFatal }
       : {
           day,
-          total: d.total - d.associated,
-          fatal: d.fatal - d.associatedFatal,
+          total: d.total - d.authenticated,
+          fatal: d.fatal - d.authenticatedFatal,
         };
   });
   const rows = series.filter((d) => d.total > 0).reverse();
@@ -48,15 +48,15 @@ export function Daily({ id, showAccounts }: { id: string; showAccounts: boolean 
           <span>{t("Fatal events")}</span>
         </div>
         <div className="actions">
-          {showAccounts && (
+          {client && (
             <select
               value={mode}
-              aria-label={t("All reports")}
+              aria-label={t("All identities")}
               onChange={(e) => setMode(e.target.value)}
             >
-              <option value="">{t("All reports")}</option>
+              <option value="">{t("All identities")}</option>
               <option value="anonymous">{t("Anonymous")}</option>
-              <option value="associated">{t("Associated")}</option>
+              <option value="authenticated">{t("Authenticated")}</option>
             </select>
           )}
           <select
