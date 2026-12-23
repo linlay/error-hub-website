@@ -146,7 +146,9 @@ export function Connect({
     eventId: "00000000000000000000000000000001",
     occurredAt: Date.now(),
     ...(fixed
-      ? { version: "1.0.0", os: "darwin", arch: "arm64" }
+      ? { version: "1.0.0", buildId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", os: p.name==="mobile"?"ios":"darwin", arch: "arm64",
+          deploymentMode:p.name==="mobile"?"mobile":"desktop_bundled",
+          process:p.name==="mobile"?"react-native":p.name==="platform"?"service":p.name==="webclient"?"webclient":"main" }
       : {
           app: { version: "1.0.0", buildId: "unknown" },
           runtime: client
@@ -161,13 +163,16 @@ export function Connect({
         }),
     error: {
       severity: "error",
-      type: "Error",
+      type: fixed && p.name === "platform" ? "GoError" : "Error",
       frames: [],
       ...(fixed && p.name === "platform"
         ? {
             module: "agent-platform",
-            action: "unknown",
-            code: "OPERATION_FAILED",
+            action: "persist-run",
+            code: "RUN_PERSIST_FAILED",
+          }
+        : fixed && p.name==="mobile" ? {
+            module:"shell",action:"execute",code:"UNHANDLED_REJECTION",
           }
         : fixed && p.name === "webclient"
           ? {
@@ -240,9 +245,7 @@ export function Connect({
             : payload;
   const example =
     `curl -i -X POST '${url}' -H 'Content-Type: application/json' -H 'X-Project-ID: ${projectId}' ` +
-    (kind === "feedback"
-      ? ""
-      : `-H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' `) +
+    (kind === "feedback" && !fixed ? "" : `-H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' `) +
     (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
     "--data-binary '" +
     JSON.stringify(data) +
@@ -288,7 +291,7 @@ export function Connect({
                 : kind === "profile" && client
                   ? "Only include detected versions. Omit missing tools."
                   : client
-                    ? "For SSO, add a dedicated Bearer token and requireAuth=true. Omit both for anonymous events."
+                    ? "Use the SSO access token for signed-in clients. Omit Authorization for anonymous events."
                     : p.tokenPending
                       ? "Get the first token in Projects before sending events."
                       : "Use a service token in the Authorization header.",
