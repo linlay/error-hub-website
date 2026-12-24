@@ -257,6 +257,8 @@ const messages: Record<string, string> = {
   "Affected accounts": "受影响账号",
   "SSO events": "SSO 认证异常次数",
   "Filter by account": "按账号筛选",
+  Device: "设备",
+  "Filter by device": "按设备筛选",
   "Operating system": "操作系统",
   "Search accounts": "搜索账号",
   Browser: "浏览器",

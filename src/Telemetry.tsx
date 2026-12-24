@@ -52,7 +52,7 @@ export const systems: Record<string, string> = {
   ios: "iOS",
   android: "Android",
 };
-const hardware: Record<string, string> = {
+export const hardware: Record<string, string> = {
   manufacturer: "Manufacturer",
   model: "Device model",
   cpuModel: "CPU model",
