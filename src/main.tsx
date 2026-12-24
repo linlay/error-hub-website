@@ -7,21 +7,25 @@ import {
 } from "@tanstack/react-query";
 import {
   Activity,
+  Building2,
   LayoutDashboard,
   ChartColumn,
   ToggleRight,
   MessagesSquare,
   MonitorCog,
+  Laptop,
   ScrollText,
   ChartNoAxesCombined,
   Code2,
   Eye,
   EyeOff,
   FolderKanban,
+  Gauge,
   Layers3,
   LogIn,
   Menu,
   Plus,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -29,7 +33,13 @@ import {
 import { api, request, APIError } from "./api";
 import { Language, useI18n } from "./i18n";
 import { QueryFeedback } from "./components";
-import type { User, Project } from "./types";
+import type {
+  User,
+  Project,
+  DesktopErrorFilters,
+  DeviceFilterState,
+  HeatmapJump,
+} from "./types";
 import {
   CreateProject,
   Connect,
@@ -38,6 +48,9 @@ import {
   Password,
 } from "./Settings";
 import { DesktopErrors } from "./DesktopErrors";
+import { Devices } from "./Devices";
+import { VersionQuality } from "./VersionQuality";
+import { Organization } from "./Organization";
 import { Rollout } from "./Rollout";
 import { Usage } from "./Usage";
 import { Daily } from "./Daily";
@@ -117,7 +130,7 @@ function Login({
           <AppMark />
           <Preferences toggle={toggle} />
         </div>
-        <h1>ZenMind Telemetry</h1>
+        <h1>Telemetry</h1>
         <p>{t("Sign in")}</p>
         <label>
           {t("Username")}
@@ -167,6 +180,13 @@ const pages = [
     admin: false,
   },
   {
+    name: "Version quality",
+    group: "Quality & feedback",
+    description: "Active installations, errors & startup rate",
+    icon: Gauge,
+    admin: false,
+  },
+  {
     name: "Daily trend",
     group: "Quality & feedback",
     description: "Daily totals · 180 days · UTC",
@@ -179,6 +199,13 @@ const pages = [
     description: "User submissions · 180 days",
     icon: MessagesSquare,
     admin: true,
+  },
+  {
+    name: "Devices",
+    group: "Insights",
+    description: "Reported installations · retained profiles",
+    icon: Laptop,
+    admin: false,
   },
   {
     name: "Environments",
@@ -199,6 +226,13 @@ const pages = [
     group: "Insights",
     icon: ToggleRight,
     description: "Signed feature flags and release channels",
+    admin: true,
+  },
+  {
+    name: "Organization",
+    group: "Administration",
+    description: "Departments, roster import & bindings",
+    icon: Building2,
     admin: true,
   },
   {
@@ -236,10 +270,53 @@ function Console({
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("Issues");
   const [eventId, setEventId] = useState("");
+  const [issueFilters, setIssueFilters] = useState<DesktopErrorFilters>();
+  const [deviceFilter, setDeviceFilter] = useState<DeviceFilterState>();
+  const [orgFilter, setOrgFilter] = useState<DeviceFilterState>();
+  const [orgUserId, setOrgUserId] = useState("");
+  const [qualityVersion, setQualityVersion] = useState("");
+  const [heatmapJump, setHeatmapJump] = useState<HeatmapJump>();
+  const [importingOrg, setImportingOrg] = useState(false);
+  const [jumpSeq, setJumpSeq] = useState(0);
   const current = pages.find((page) => page.name === tab)!;
   const navigate = (to: Tab, event = "") => {
     setEventId(event);
+    setIssueFilters(undefined);
+    setDeviceFilter(undefined);
+    setOrgFilter(undefined);
+    setOrgUserId("");
+    setQualityVersion("");
+    setHeatmapJump(undefined);
     setTab(to);
+  };
+  const openDevices = (filter: DeviceFilterState) => {
+    if (filter.projectId) select(filter.projectId);
+    setDeviceFilter(filter);
+    setJumpSeq((s) => s + 1);
+    setTab("Devices");
+  };
+  const openOrgDirectory = (filter?: DeviceFilterState, userId = "") => {
+    setOrgFilter(filter);
+    setOrgUserId(userId);
+    setJumpSeq((s) => s + 1);
+    setTab("Organization");
+  };
+  const openHeatmap = (jump: HeatmapJump) => {
+    if (jump.projectId) select(jump.projectId);
+    setHeatmapJump(jump);
+    setJumpSeq((s) => s + 1);
+    setTab("Usage insights");
+  };
+  const openVersionQuality = (version = "") => {
+    setQualityVersion(version);
+    setJumpSeq((s) => s + 1);
+    setTab("Version quality");
+  };
+  const openIssuesWith = (filters: DesktopErrorFilters) => {
+    setEventId("");
+    setIssueFilters(filters);
+    setJumpSeq((s) => s + 1);
+    setTab("Issues");
   };
   const [selection, select] = useState("");
   const [navigation, setNavigation] = useState(false);
@@ -285,7 +362,7 @@ function Console({
       >
         <div className="app-title">
           <AppMark />
-          <strong>ZenMind Telemetry</strong>
+          <strong>Telemetry</strong>
         </div>
         <button
           ref={menuToggle}
@@ -334,29 +411,34 @@ function Console({
       <main className="main">
         <header className="topbar">
           <h1>{t(current.name)}</h1>
-          {project && current.group !== "Administration" && (
-            <div className="switcher">
-              <select
-                aria-label={t("Selected project")}
-                title={[project.name, project.environment]
-                  .filter(Boolean)
-                  .join(" · ")}
-                value={project.id}
-                onChange={(e) => {
-                  setEventId("");
-                  select(e.target.value);
-                }}
-              >
-                {data.map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {p.name}
-                    {p.environment && " · " + p.environment}
-                  </option>
-                ))}
-              </select>
-              {!project.enabled && <span className="pill">{t("Paused")}</span>}
-            </div>
-          )}
+          {project &&
+            current.group !== "Administration" &&
+            tab !== "Devices" && (
+              <div className="switcher">
+                <select
+                  aria-label={t("Selected project")}
+                  title={[project.name, project.environment]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  value={project.id}
+                  onChange={(e) => {
+                    setEventId("");
+                    setIssueFilters(undefined);
+                    select(e.target.value);
+                  }}
+                >
+                  {data.map((p) => (
+                    <option value={p.id} key={p.id}>
+                      {p.name}
+                      {p.environment && " · " + p.environment}
+                    </option>
+                  ))}
+                </select>
+                {!project.enabled && (
+                  <span className="pill">{t("Paused")}</span>
+                )}
+              </div>
+            )}
           {project && <small>{t(current.description)}</small>}
           {admin && project && tab === "Issues" && (
             <button
@@ -367,6 +449,12 @@ function Console({
             >
               <Code2 size={16} />
               <span>{t("Connect")}</span>
+            </button>
+          )}
+          {admin && tab === "Organization" && (
+            <button className="primary" onClick={() => setImportingOrg(true)}>
+              <Upload size={16} />
+              {t("Import CSV")}
             </button>
           )}
           {admin && project && tab === "Projects" && (
@@ -386,10 +474,23 @@ function Console({
           {error && <div role="alert">{t(error)}</div>}
           <QueryFeedback query={projects} />
           {admin && tab === "Audit log" && <Audit />}
+          {admin && tab === "Organization" && (
+            <Organization
+              key={jumpSeq}
+              projects={data}
+              initialFilter={orgFilter}
+              initialUserId={orgUserId}
+              importing={importingOrg}
+              closeImport={() => setImportingOrg(false)}
+              onOpenDevices={openDevices}
+              onOpenHeatmap={openHeatmap}
+            />
+          )}
           {!projects.error &&
             projects.data &&
             !project &&
-            tab !== "Audit log" && (
+            tab !== "Audit log" &&
+            tab !== "Organization" && (
               <section className="panel setup">
                 <div className="burst">
                   <Layers3 size={32} />
@@ -418,16 +519,60 @@ function Console({
                   id={project.id}
                   admin={admin}
                   navigate={navigate}
+                  openDevices={openDevices}
+                />
+              )}
+              {tab === "Devices" && (
+                <Devices
+                  key={jumpSeq + ":" + (admin ? "admin" : project.id)}
+                  projects={data}
+                  activeProjectId={project.id}
+                  admin={admin}
+                  initialFilter={deviceFilter}
+                  onSwitchToOrg={admin ? (f) => openOrgDirectory(f) : undefined}
+                  onOpenUser={admin ? (uid) => openOrgDirectory(undefined, uid) : undefined}
+                  onOpenHeatmap={admin ? openHeatmap : undefined}
                 />
               )}
               {tab === "Environments" && (
-                <Environments key={project.id} id={project.id} />
+                <Environments
+                  key={project.id}
+                  id={project.id}
+                  openDevices={openDevices}
+                />
+              )}
+              {tab === "Version quality" && (
+                <VersionQuality
+                  key={project.id + ":" + jumpSeq}
+                  project={project}
+                  initialVersion={qualityVersion}
+                  onOpenIssues={({ version, fromMs, toMs }) =>
+                    openIssuesWith({
+                      version,
+                      from: String(fromMs),
+                      to: String(toMs),
+                    })
+                  }
+                  onOpenLatestDevices={({ projectId, version }) =>
+                    openDevices({ projectId, version })
+                  }
+                />
               )}
               {tab === "Gradual rollout" && admin && (
-                <Rollout key={project.id} project={project} />
+                <Rollout
+                  key={project.id}
+                  project={project}
+                  onOpenVersionQuality={openVersionQuality}
+                />
               )}
               {tab === "Usage insights" && (
-                <Usage key={project.id} id={project.id} />
+                <Usage
+                  key={project.id + ":" + jumpSeq}
+                  id={project.id}
+                  admin={admin}
+                  projects={data}
+                  initialOrgJump={heatmapJump}
+                />
               )}
               {tab === "Feedback" && admin && (
                 <Feedback
@@ -439,7 +584,8 @@ function Console({
               {tab === "Issues" && (
                 <DesktopErrors
                   initialEventId={eventId}
-                  key={project.id}
+                  initialFilters={issueFilters}
+                  key={project.id + ":" + jumpSeq}
                   project={project}
                   readOnly={!admin}
                 />

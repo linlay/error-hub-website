@@ -17,6 +17,7 @@ import {
   integer,
   useDebouncedValue,
 } from "./components";
+import type { DeviceFilterState } from "./types";
 
 function useReport<T>(path: string, project?: string) {
   return useQuery({
@@ -84,11 +85,13 @@ function Distribution({
   rows,
   installations,
   total,
+  onSelect,
 }: {
   title: string;
   rows: Bin[];
   installations?: number;
   total: number;
+  onSelect?: (row: Bin) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -109,18 +112,33 @@ function Distribution({
         <EmptyState title="No data yet" />
       ) : (
         <div className="bin-list">
-          {rows.map(({ key, value, devices }) => {
+          {rows.map((row) => {
+            const { key, value, devices } = row;
             const label = [systems[key] ?? key, t(modesText[value] ?? value)]
               .filter(Boolean)
               .join(" ");
-            return (
-              <div className="bin" key={key + "-" + value}>
+            const body = (
+              <>
                 <span title={label}>{label}</span>
                 <span className="bar-track">
                   <span style={{ width: (100 * devices) / total + "%" }} />
                 </span>
                 <b>{integer(devices)}</b>
                 <small>{((100 * devices) / total).toFixed(1)}%</small>
+              </>
+            );
+            return onSelect ? (
+              <button
+                type="button"
+                className="bin bin-button"
+                key={key + "-" + value}
+                onClick={() => onSelect(row)}
+              >
+                {body}
+              </button>
+            ) : (
+              <div className="bin" key={key + "-" + value}>
+                {body}
               </div>
             );
           })}
@@ -142,23 +160,26 @@ export function Overview({
   id,
   admin,
   navigate,
+  openDevices,
 }: ProjectProps & {
   admin: boolean;
   navigate: (
     tab:
+      | "Devices"
       | "Environments"
       | "Daily trend"
       | "Issues"
       | "Feedback"
       | "Gradual rollout",
   ) => void;
+  openDevices?: (filter: DeviceFilterState) => void;
 }) {
   const { t } = useI18n();
   const q = useReport<Counts>("overview", id);
   const summary = useReport<Summary>("profiles/summary?days=7", id);
   const info = summary.data;
   const metrics = [
-    ["Reporting installations", q.data?.devices, "Environments"],
+    ["Reporting installations", q.data?.devices, "Devices"],
     ["Error events", q.data?.events, "Issues"],
     ["Fatal events", q.data?.fatal, "Daily trend"],
     ["Unresolved fatal issues", q.data?.unresolved, "Issues"],
@@ -186,7 +207,11 @@ export function Overview({
               <button
                 key={label}
                 className="metric"
-                onClick={() => navigate(target)}
+                onClick={() =>
+                  target === "Devices" && openDevices
+                    ? openDevices({ projectId: id, days: "7" })
+                    : navigate(target)
+                }
               >
                 <span>
                   {t(label)}
@@ -368,7 +393,12 @@ function Versions({ id, params }: ProjectProps & { params: string }) {
   );
 }
 
-export function Environments({ id }: ProjectProps) {
+export function Environments({
+  id,
+  openDevices,
+}: ProjectProps & {
+  openDevices?: (filter: DeviceFilterState) => void;
+}) {
   const { t } = useI18n();
   const [view, setView] = useState("Distribution");
   const [mode, setMode] = useState("");
@@ -440,6 +470,30 @@ export function Environments({ id }: ProjectProps) {
                     title={title}
                     rows={rows}
                     total={info.devices}
+                    onSelect={
+                      openDevices
+                        ? (row) => {
+                            const base: DeviceFilterState = {
+                              projectId: id,
+                              days,
+                              deploymentMode: mode || undefined,
+                            };
+                            if (title === "App versions") base.version = row.value;
+                            else if (title === "Operating system") {
+                              base.os = row.key;
+                              base.osVersion = row.value;
+                            } else if (title === "Architecture") base.arch = row.value;
+                            else if (title === "Deployment") base.deploymentMode = row.value;
+                            else if (title === "Release channel") base.channel = row.value;
+                            else if (title === "Components" && row.key === "desktop") {
+                              base.desktopVersion = row.value;
+                            } else {
+                              return;
+                            }
+                            openDevices(base);
+                          }
+                        : undefined
+                    }
                   />
                 ))}
                 {Object.entries(hardware).map(([key, title]) => {
@@ -822,6 +876,8 @@ const actions: Record<string, string> = {
   "rollout.delete": "Draft item deleted",
   "rollout.publish": "Snapshot published",
   "rollout.rollback": "Snapshot restored",
+  "org.import": "Organization roster imported",
+  "org.binding.revoked": "Installation binding revoked",
 };
 export function Audit() {
   const { t, locale } = useI18n();

@@ -11,10 +11,45 @@ export type DesktopErrorFilters = Partial<
     | "authMode"
     | "severity"
     | "status"
-    | "eventId",
+    | "eventId"
+    | "days"
+    | "from"
+    | "to",
     string
   >
 >;
+
+export type DeviceFilterState = {
+  projectId?: string;
+  scopeAll?: boolean;
+  prefix?: string;
+  version?: string;
+  desktopVersion?: string;
+  os?: string;
+  osVersion?: string;
+  arch?: string;
+  deploymentMode?: string;
+  channel?: string;
+  days?: string;
+  departmentId?: string;
+  includeSubtree?: boolean;
+  userQuery?: string;
+  binding?: string;
+};
+
+export type HeatmapJump = {
+  projectId?: string;
+  scopeAll?: boolean;
+  departmentId?: string;
+  includeSubtree?: boolean;
+  userId?: string;
+  userName?: string;
+  feature?: string;
+  os?: string;
+  osVersion?: string;
+  desktopVersion?: string;
+  arch?: string;
+};
 
 type DesktopFailure = {
   module: string;

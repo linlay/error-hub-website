@@ -242,11 +242,30 @@ export function Connect({
                 category: "feature",
                 content: "Example feedback",
               }
-            : payload;
+            : kind === "org/binding"
+              ? { consent: true }
+              : kind === "org/usage"
+                ? {
+                    batchId: "00000000000000000000000000000001",
+                    day: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+                    deploymentMode: environment.deploymentMode,
+                    version: "1.0.0",
+                    desktopVersion: "1.0.0",
+                    os: environment.os,
+                    osVersion: environment.osVersion,
+                    arch: environment.arch,
+                    supportedFeatures: ["work-panel", "kanban", "browser-use"],
+                    features: { "work-panel": 5, kanban: 0, "browser-use": 2 },
+                  }
+                : payload;
   const example =
     `curl -i -X POST '${url}' -H 'Content-Type: application/json' -H 'X-Project-ID: ${projectId}' ` +
     (kind === "feedback" && !fixed ? "" : `-H 'X-${client ? "Device" : "Instance"}-ID: 00000000000000000000000000000002' `) +
-    (client ? "" : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
+    (client
+      ? kind.startsWith("org/")
+        ? '-H "Authorization: Bearer $SSO_ACCESS_TOKEN" '
+        : ""
+      : '-H "Authorization: Bearer $ERROR_HUB_TOKEN" ') +
     "--data-binary '" +
     JSON.stringify(data) +
     "'";
@@ -267,7 +286,13 @@ export function Connect({
           ["profile", "Environment report"],
           ["usage", "Daily usage"],
           ["rollout", "Gradual rollout"],
-          ...(client ? [["feedback", "Feedback"]] : []),
+          ...(client
+            ? [
+                ["feedback", "Feedback"],
+                ["org/binding", "SSO binding"],
+                ["org/usage", "Department usage"],
+              ]
+            : []),
         ].map(([id, label]) => (
           <button
             key={id}

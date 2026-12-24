@@ -98,6 +98,11 @@ const choices = [
   ],
   ["severity", "All severities", severities],
   ["status", "All statuses", statuses],
+  [
+    "days",
+    "All retained",
+    { "1": "Last 24 hours", "7": "Last 7 days", "30": "Last 30 days" },
+  ],
 ] as const;
 const editable = ["open", "investigating", "resolved"] as const;
 const time = (ms: number) => dateTime(new Date(ms).toISOString());
@@ -173,6 +178,7 @@ const filterNames = {
   version: "Version",
   status: "Status",
   severity: "Severity",
+  days: "Period",
 };
 
 function AccountSearch({
@@ -500,20 +506,25 @@ function EventDetails({
 
 export function DesktopErrors({
   initialEventId,
+  initialFilters,
   project,
   readOnly,
 }: {
   project: Project;
   initialEventId?: string;
+  initialFilters?: DesktopErrorFilters;
   readOnly: boolean;
 }) {
   const userId = project.id;
   const service = project.kind === "service";
   const api = hub.issueAPI(project.id);
   const instances = service ? "Instances" : "Affected installations";
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const client = useQueryClient();
-  const [input, setInput] = useState<DesktopErrorFilters>(initialEventId ? {eventId:initialEventId} : {});
+  const [input, setInput] = useState<DesktopErrorFilters>(() => ({
+    ...(initialFilters ?? {}),
+    ...(initialEventId ? { eventId: initialEventId } : {}),
+  }));
   const [page, setPage] = useState(1);
   const [id, setId] = useState("");
   const [allEvents, setAllEvents] = useState(false);
@@ -685,6 +696,17 @@ export function DesktopErrors({
             onClick={() => filter({ ...input, accountRef: undefined })}
           >
             {t("Account")} · {account.name || account.subject}
+            <X size={14} />
+          </button>
+        )}
+        {(input.from || input.to) && (
+          <button
+            className="chip"
+            onClick={() => filter({ ...input, from: undefined, to: undefined })}
+          >
+            {t("Period")} ·{" "}
+            {input.from ? new Date(Number(input.from)).toLocaleDateString(locale) : "…"} –{" "}
+            {input.to ? new Date(Number(input.to) - 1).toLocaleDateString(locale) : "…"}
             <X size={14} />
           </button>
         )}

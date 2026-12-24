@@ -20,6 +20,8 @@ import {
   MetricCard,
 } from "./components";
 import { modesText, systems } from "./Telemetry";
+import { OrgUsage } from "./OrgUsage";
+import type { HeatmapJump, Project } from "./types";
 
 type Bin = { kind: string; key: string; events: number; deviceDays: number };
 type Summary = { from: string; to: string; bins: Bin[] };
@@ -52,8 +54,21 @@ const labels: Record<string, string> = {
   "apply-update": "应用更新",
 };
 
-export function Usage({ id }: { id: string }) {
+export function Usage({
+  id,
+  admin = false,
+  projects = [],
+  initialOrgJump,
+}: {
+  id: string;
+  admin?: boolean;
+  projects?: Project[];
+  initialOrgJump?: HeatmapJump;
+}) {
   const { t, locale } = useI18n();
+  const [section, setSection] = useState<"anonymous" | "department">(
+    admin && initialOrgJump ? "department" : "anonymous",
+  );
   const [days, setDays] = useState("30");
   const [mode, setMode] = useState("");
   const [os, setOS] = useState("");
@@ -108,6 +123,30 @@ export function Usage({ id }: { id: string }) {
   const isTool = tab === "Tool outcomes";
   return (
     <>
+      {admin && (
+        <div className="actions usage-mode-switch" style={{ justifyContent: "flex-start" }}>
+          <button
+            aria-pressed={section === "anonymous"}
+            onClick={() => setSection("anonymous")}
+          >
+            {t("Anonymous usage")}
+          </button>
+          <button
+            aria-pressed={section === "department"}
+            onClick={() => setSection("department")}
+          >
+            {t("Department usage")}
+          </button>
+        </div>
+      )}
+      {admin && section === "department" ? (
+        <OrgUsage
+          projects={projects}
+          activeProjectId={id}
+          initialJump={initialOrgJump}
+        />
+      ) : (
+        <>
       <header className="telemetry-controls usage-filter">
         <div className="actions">
           <select
@@ -395,6 +434,8 @@ export function Usage({ id }: { id: string }) {
             </section>
           </>
         ))}
+        </>
+      )}
     </>
   );
 }

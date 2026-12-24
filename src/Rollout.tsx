@@ -78,7 +78,15 @@ const validVersion = new RegExp("^" + versionPattern + "$");
 const choices = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, k]));
 const base = "/admin/rollout/";
 
-function Quality({ id, version }: { id: string; version: string }) {
+function Quality({
+  id,
+  version,
+  onOpenVersionQuality,
+}: {
+  id: string;
+  version: string;
+  onOpenVersionQuality?: (version: string) => void;
+}) {
   const { t } = useI18n();
   const v = useDebouncedValue(version);
   const q = useQuery({
@@ -116,6 +124,15 @@ function Quality({ id, version }: { id: string; version: string }) {
           <span>
             {t("Feedback")} <b>{integer(q.data.feedback)}</b>
           </span>
+          {onOpenVersionQuality && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onOpenVersionQuality(version)}
+            >
+              {t("Open version quality")} →
+            </button>
+          )}
         </div>
       )}
     </>
@@ -158,11 +175,13 @@ function RolloutDialog({
   project,
   close,
   refresh,
+  onOpenVersionQuality,
 }: {
   modal: Modal;
   project: Project;
   close: () => void;
   refresh: () => Promise<unknown>;
+  onOpenVersionQuality?: (version: string) => void;
 }) {
   const { op, item, status } = modal;
   const { t } = useI18n();
@@ -637,7 +656,18 @@ function RolloutDialog({
             </>
           )}
           {(editing || op === "simulate") && (
-            <Quality id={project.id} version={version} />
+            <Quality
+              id={project.id}
+              version={version}
+              onOpenVersionQuality={
+                onOpenVersionQuality
+                  ? (v) => {
+                      close();
+                      onOpenVersionQuality(v);
+                    }
+                  : undefined
+              }
+            />
           )}
           {op === "delete" && (
             <p>
@@ -695,7 +725,13 @@ function RolloutDialog({
   );
 }
 
-export function Rollout({ project }: { project: Project }) {
+export function Rollout({
+  project,
+  onOpenVersionQuality,
+}: {
+  project: Project;
+  onOpenVersionQuality?: (version: string) => void;
+}) {
   const { t, locale } = useI18n();
   const [modal, setModal] = useState<Modal>();
   const [live, setLive] = useState(false);
@@ -890,7 +926,11 @@ export function Rollout({ project }: { project: Project }) {
                           </small>
                         </details>
                       ))}
-                      <Quality id={project.id} version={item.version} />
+                      <Quality
+                        id={project.id}
+                        version={item.version}
+                        onOpenVersionQuality={onOpenVersionQuality}
+                      />
                     </>
                   )}
                 </div>
@@ -924,7 +964,11 @@ export function Rollout({ project }: { project: Project }) {
               onChange={(e) => setVersion(e.target.value)}
             />
           </label>
-          <Quality id={project.id} version={version} />
+          <Quality
+            id={project.id}
+            version={version}
+            onOpenVersionQuality={onOpenVersionQuality}
+          />
         </section>
       )}
       {modal && (
@@ -933,6 +977,7 @@ export function Rollout({ project }: { project: Project }) {
           project={project}
           close={() => setModal(undefined)}
           refresh={q.refetch}
+          onOpenVersionQuality={onOpenVersionQuality}
         />
       )}
     </>

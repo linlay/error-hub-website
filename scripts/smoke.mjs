@@ -5,7 +5,7 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 import { readFile, mkdtemp, rm, mkdir, access, writeFile } from "node:fs/promises";
 import { randomBytes, generateKeyPairSync, sign } from "node:crypto";
-import { verifyRollout } from "../../error-hub-server/contracts/v1/verify-rollout.mjs";
+import { verifyRollout } from "../../telemetry-server/contracts/v1/verify-rollout.mjs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,9 +20,9 @@ await writeFile(keyFile, publicKey.export({ type: "spki", format: "pem" }));
 const rolloutKeys = generateKeyPairSync("ed25519");
 const signingKey = path.join(data,"synthetic-signing.pem");
 await writeFile(signingKey, rolloutKeys.privateKey.export({ type: "pkcs8", format: "pem" }), {mode:0o600});
-const exe = fileURLToPath(new URL("../../error-hub-server/bin/zenmind-telemetry", import.meta.url));
+const exe = fileURLToPath(new URL("../../telemetry-server/bin/telemetry", import.meta.url));
 const fixture = path.join(data, "projects.yml");
-const defaults = await readFile(new URL("../../error-hub-server/projects.yml", import.meta.url), "utf8");
+const defaults = await readFile(new URL("../../telemetry-server/projects.yml", import.meta.url), "utf8");
 await writeFile(fixture, defaults + "\n  - {name: worker, kind: service, environment: production}\n");
 const server = spawn(exe, [], {
   env: {
@@ -111,7 +111,7 @@ try {
     );
   await page.goto(url);
   await button("登录").waitFor();
-  assert.equal(await page.title(),"ZenMind Telemetry");
+  assert.equal(await page.title(),"Telemetry");
   await capture("login");
   await button("偏好设置").click();
   await button("跟随系统").click();
@@ -250,7 +250,7 @@ try {
   );
   await button("更多筛选").click();
   await page.getByLabel("全部部署形态",{exact:true}).selectOption("desktop_bundled");
-  await page.waitForFunction(()=>document.querySelector(".metric strong")?.innerText==="1");
+  await page.waitForFunction(()=>document.querySelector(".metric strong")?.innerText==="14");
   await button("重置").click();
   await page.getByLabel("搜索账号").fill("synthetic-account");
   await page.locator(".account-matches button").click();
@@ -508,7 +508,7 @@ try {
   await button("撤销访问").waitFor();
   // Synthetic telemetry exercises the real collector, not the admin cookie.
   const fixtureJSON = async (name) =>
-    JSON.parse(await readFile(new URL("../../error-hub-server/contracts/v1/" + name + ".json", import.meta.url),"utf8"));
+    JSON.parse(await readFile(new URL("../../telemetry-server/contracts/v1/" + name + ".json", import.meta.url),"utf8"));
   const profile = await fixtureJSON("profile");
   const feedback = await fixtureJSON("feedback");
   feedback.context.eventIds = [sample.eventId];
@@ -617,7 +617,7 @@ try {
   await page.getByText(/回滚快照 v1/).waitFor();
   await button("意见反馈").click();
   await button("查看详情").click();
-  await dialog.getByText("pwsh 7.4.6",{exact:true}).waitFor();
+  await dialog.getByText("内存 (GB) · 16",{exact:true}).waitFor();
   await dialog.getByLabel("反馈状态").selectOption("planned");
   await button("保存").click();
   await dialog.locator(".feedback-change").waitFor();
@@ -629,15 +629,101 @@ try {
   await page.getByText("更新反馈状态",{exact:true}).waitFor();
   assert.ok(!(await page.locator("body").innerText()).includes(token));
   await capture("audit");
+  // P0 Devices inventory + P1 Version quality + P1 Org/SSO binding + P2 Department heatmap
+  const winDeviceId = "b".repeat(32);
+  {
+    const res = await fetch(url + "/api/v1/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers, "X-Device-ID": winDeviceId },
+      body: JSON.stringify({
+        deploymentMode: "desktop_bundled", channel: "stable", version: "0.6.2",
+        components: { desktop: "0.6.2" }, os: "win32", osVersion: "10.0.26100", arch: "x64",
+        hardware: { manufacturer: "Dell", model: "XPS 15", memoryGB: 32 },
+      }),
+    });
+    assert.equal(res.status, 204);
+  }
+  await button("设备清单").click();
+  await page.getByText("10.0.26100", { exact: true }).first().waitFor();
+  await page.getByLabel("操作系统").selectOption("win32");
+  await page.getByLabel("系统版本").fill("10.0.26");
+  await page.getByLabel("Desktop 版本").fill("0.6.2");
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 1);
+  await button("查看详情").first().click();
+  await dialog.getByText("Dell", { exact: false }).waitFor();
+  await button("关闭").click();
+  await button("重置").click();
+  await checkOverflow();
+  await button("版本质量").click();
+  await page.getByText("100.0%", { exact: true }).first().waitFor();
+  assert.equal((await page.locator("body").innerText()).includes("设备异常率"), true); // methodology disclaimer text
+  await checkOverflow();
+  // Bind sample device with SSO token and send org usage for yesterday.
+  {
+    const bindRes = await fetch(url + "/api/v1/org/binding", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", ...headers,
+        "X-Device-ID": sample.deviceId,
+        Authorization: "Bearer " + accessToken,
+      },
+      body: JSON.stringify({ consent: true }),
+    });
+    assert.equal(bindRes.status, 200);
+  }
+  await button("组织与用户").click();
+  await button("导入 CSV").click();
+  await dialog.getByLabel("部门 CSV", { exact: true }).fill("department_id,parent_id,name\nD10,,研发中心\nD11,D10,客户端组\n");
+  await dialog.getByLabel("用户 CSV", { exact: true }).fill("user_id,name,department_id,sso_subject,status\nU01,Example Test,D11,synthetic-account,active\n");
+  await button("预览校验").click();
+  await dialog.getByText("校验通过，可确认导入").waitFor();
+  await button("确认导入").click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByText("Example Test", { exact: true }).first().waitFor();
+  await checkOverflow();
+  {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const orgUsageRes = await fetch(url + "/api/v1/org/usage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", ...headers,
+        "X-Device-ID": sample.deviceId,
+        Authorization: "Bearer " + accessToken,
+      },
+      body: JSON.stringify({
+        batchId: "f".repeat(32),
+        day: yesterday,
+        deploymentMode: "desktop_bundled",
+        version: "0.6.0",
+        desktopVersion: "0.6.0",
+        os: "darwin",
+        osVersion: "15.3.1",
+        arch: "arm64",
+        supportedFeatures: ["work-panel", "kanban"],
+        features: { "work-panel": 5, kanban: 0 },
+      }),
+    });
+    assert.equal(orgUsageRes.status, 204);
+  }
+  await button("使用洞察").click();
+  await button("部门使用").click();
+  await page.locator(".heatmap-table").getByText("客户端组", { exact: true }).waitFor();
+  await page.locator(".heatmap-table button.hm-sq").first().click();
+  await page.locator(".hm-cal").waitFor();
+  await page.locator(".hm-cal button.hm-sq").last().click();
+  await checkOverflow();
   await page.setViewportSize({width:360,height:815});
   await checkOverflow();
-  for (const tab of ["概览","使用洞察","灰度测试","意见反馈","版本与环境"]) {
+  for (const tab of ["概览","设备清单","版本质量","使用洞察","灰度测试","意见反馈","版本与环境","组织与用户"]) {
     await button("展开导航").click();
     await button(tab).click();
     await page.locator(".workspace .panel").first().waitFor();
     if(tab==="使用洞察"||tab==="灰度测试") await capture(tab==="使用洞察"?"usage-mobile":"rollout-mobile");
     await checkOverflow();
   }
+  await button("展开导航").click();
+  await button("版本与环境").click();
+  await page.locator(".workspace .panel").first().waitFor();
   await button("工具链").click();
   await page.getByText("maven",{exact:true}).waitFor();
   await checkOverflow();
@@ -648,9 +734,19 @@ try {
   await login("reader", readerSecret);
   await button("查看详情").first().waitFor();
   assert.equal(await button("项目管理").count(), 0);
+  assert.equal(await button("组织与用户").count(), 0);
   assert.equal(await button("灰度测试").count(), 0);
   assert.equal(await button("意见反馈").count(), 0);
   assert.equal(await button("审计日志").count(), 0);
+  await button("设备清单").click();
+  await page.getByText("10.0.26100", { exact: true }).first().waitFor();
+  assert.equal(await page.getByLabel("项目范围").count(), 0);
+  assert.equal(await page.getByText(/Example Test|Dell/).count(), 0);
+  await button("使用洞察").click();
+  await page.getByText("工作台", { exact: true }).waitFor();
+  assert.equal(await button("部门使用").count(), 0);
+  await button("异常问题").click();
+  await button("查看详情").first().waitFor();
   await button("查看详情").first().click();
   await dialog
     .getByText(/main\/index.js:1:238/)
@@ -680,7 +776,7 @@ try {
   if (page)
     console.error(
       "Current page landmarks:",
-      await page.locator("h1,h2,[role=alert]").allTextContents(),
+      await page.locator("h1,h2,[role=alert]").allTextContents().catch(() => []),
     );
   throw error;
 } finally {
