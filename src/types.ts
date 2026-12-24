@@ -14,7 +14,8 @@ export type DesktopErrorFilters = Partial<
     | "eventId"
     | "days"
     | "from"
-    | "to",
+    | "to"
+    | "deviceRef",
     string
   >
 >;
@@ -100,6 +101,9 @@ export type DesktopErrorEvent = DesktopFailure & {
   message?: string;
   arch: string;
   buildId?: string;
+  deviceRef?: string;
+  osVersion?: string;
+  hardware?: Record<string, string | number>;
 
   breadcrumbs: string[];
   frames: {

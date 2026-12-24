@@ -1,4 +1,4 @@
-import { modesText } from "./Telemetry";
+import { hardware, modesText } from "./Telemetry";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -179,6 +179,7 @@ const filterNames = {
   status: "Status",
   severity: "Severity",
   days: "Period",
+  deviceRef: "Device",
 };
 
 function AccountSearch({
@@ -248,6 +249,7 @@ function IssueFilters({
   accountSearch,
   invalidVersion,
   invalidId,
+  invalidDevice,
   refreshing,
   refresh,
 }: {
@@ -258,6 +260,7 @@ function IssueFilters({
   accountSearch?: React.ReactNode;
   invalidVersion: boolean;
   invalidId: boolean;
+  invalidDevice: boolean;
   refreshing: boolean;
   refresh: () => void;
 }) {
@@ -327,6 +330,15 @@ function IssueFilters({
           value={input.version || ""}
           onChange={(e) => filter({ ...input, version: e.target.value.trim() })}
         />
+      ),
+    },
+    {
+      field: "deviceRef" as const,
+      text: input.deviceRef ? input.deviceRef.slice(0, 8) + "…" : "",
+      value: input.deviceRef,
+      frequent: false,
+      control: (
+        <input key="deviceRef" type="search" placeholder={t("Device")} aria-label={t("Device")} title={input.deviceRef || t("Device")} aria-invalid={invalidDevice} value={input.deviceRef || ""} onChange={(e) => filter({ ...input, deviceRef: e.target.value.trim().toLowerCase() })} />
       ),
     },
   ];
@@ -400,6 +412,7 @@ function IssueFilters({
           {t(service ? "Unknown version" : "Enter a version such as 0.5.89.")}
         </span>
       )}
+      {invalidDevice && <span role="alert">{t("64 hexadecimal characters")}</span>}
     </div>
   );
 }
@@ -407,9 +420,11 @@ function IssueFilters({
 function EventDetails({
   event,
   first,
+  onFilterDevice,
 }: {
   event: DesktopErrorEvent;
   first: boolean;
+  onFilterDevice: (deviceRef: string) => void;
 }) {
   const { t, locale } = useI18n();
   return (
@@ -436,10 +451,15 @@ function EventDetails({
             <CopyValueButton label={t("Copy")} value={event.eventId} />
           </dd>
         </div>
+        {event.deviceRef && <div><dt>{t("Device")}</dt><dd>
+          <button className="event-link" title={t("Filter by device")} onClick={() => onFilterDevice(event.deviceRef!)}>
+            <code>{event.deviceRef.slice(0, 12)}…</code>
+          </button> <CopyValueButton label={t("Copy")} value={event.deviceRef} />
+        </dd></div>}
         <div>
           <dt>{t("System / architecture")}</dt>
           <dd>
-            {systems[event.os] || event.os}
+            {systems[event.os] || event.os}{event.osVersion && " " + event.osVersion}
             {event.arch && " · " + event.arch}
           </dd>
         </div>
@@ -479,6 +499,9 @@ function EventDetails({
           <dd>{t(severities[event.severity])}</dd>
         </div>
       </dl>
+      {event.hardware && Object.keys(event.hardware).length > 0 && <div className="snapshot-items">
+        {Object.entries(event.hardware).map(([k, v]) => <span key={k} className="pill">{t(hardware[k] ?? k)} · {v}</span>)}
+      </div>}
       {event.message && <p className="notice">{event.message}</p>}
       <h4>{t("Call stack")}</h4>
       {event.frames.length ? (
@@ -538,7 +561,8 @@ export function DesktopErrors({
       ? !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(input.version)
       : !/^\d{1,6}\.\d{1,6}\.\d{1,6}(-(alpha|beta|rc|canary|internal)\.\d{1,6})?$/.test(input.version));
   const invalidId = !!input.eventId && !/^[a-f0-9]{32}$/.test(input.eventId);
-  const ready = !denied && !invalidVersion && !invalidId && filters === input;
+  const invalidDevice = !!input.deviceRef && !/^[a-f0-9]{64}$/.test(input.deviceRef);
+  const ready = !denied && !invalidVersion && !invalidId && !invalidDevice && filters === input;
   function filter(next: DesktopErrorFilters) {
     if (!next.accountRef || next.authMode === "anonymous") {
       setAccount(undefined);
@@ -687,6 +711,7 @@ export function DesktopErrors({
           }
           invalidVersion={invalidVersion}
           invalidId={invalidId}
+          invalidDevice={invalidDevice}
           refreshing={!ready || list.isFetching}
           refresh={() => client.invalidateQueries({ queryKey: queryRoot })}
         />
@@ -982,6 +1007,7 @@ export function DesktopErrors({
                   key={event.eventId}
                   event={event}
                   first={index === 0}
+                  onFilterDevice={(deviceRef) => filter({ deviceRef })}
                 />
               ))}
             </>

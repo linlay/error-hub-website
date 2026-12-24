@@ -21,7 +21,7 @@ import {
   integer,
   useDebouncedValue,
 } from "./components";
-import { modesText, systems } from "./Telemetry";
+import { hardware, modesText, systems } from "./Telemetry";
 import type { DeviceFilterState, HeatmapJump, Project } from "./types";
 
 type Bin = { key: string; value: string; devices: number };
@@ -87,15 +87,6 @@ type DeptOption = {
 const MISSING_DESKTOP = "__missing__";
 const channels = ["stable", "beta", "canary", "internal"];
 const arches = ["arm64", "x64", "amd64", "unknown"];
-const hardwareNames: Record<string, string> = {
-  manufacturer: "Manufacturer",
-  model: "Device model",
-  cpuModel: "CPU model",
-  cpuCores: "Logical cores",
-  gpuModel: "GPU model",
-  memoryGB: "Memory (GB)",
-  diskFreeBucket: "Free disk space",
-};
 
 function relativeTime(ms: number, locale: string) {
   const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60000));
@@ -924,7 +915,7 @@ export function Devices({
               <div className="snapshot-items">
                 {Object.entries(selected.hardware).map(([k, v]) => (
                   <span key={k} className="pill">
-                    {t(hardwareNames[k] ?? k)} · {String(v)}
+                    {t(hardware[k] ?? k)} · {String(v)}
                   </span>
                 ))}
               </div>
